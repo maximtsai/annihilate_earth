@@ -4,10 +4,6 @@
 }
 
 @media (orientation: portrait) {
-    :root {
-        --ui-scale: calc(100vh / 1024px);
-    }
-
     .options-toggle-wrapper {
         clip-path: polygon(0 0, calc(100% - 7.5px) 0, 100% 7.5px, 100% 100%, 7.5px 100%, 0 calc(100% - 7.5px));
     }
@@ -543,7 +539,6 @@ canvas:focus {
 
 .options-popup,
 .ad-spin-popup {
-    max-width: 420px;
     background: rgba(12, 12, 32, 0.97);
     border: 1.5px solid rgba(0, 217, 255, 0.6);
     border-radius: 8px;
@@ -553,12 +548,19 @@ canvas:focus {
     gap: 10px;
     box-shadow: 0 0 40px rgba(0, 217, 255, 0.2), inset 0 0 20px rgba(0, 0, 0, 0.5);
     position: relative;
-    transform: scale(var(--options-scale, 1));
     transform-origin: center center;
 }
 
 .options-popup {
-    width: 85%;
+    width: calc(85% / var(--ui-scale, 1));
+    max-width: calc(420px / var(--ui-scale, 1));
+    flex-shrink: 0;
+    transform: scale(var(--ui-scale, 1));
+}
+
+.ad-spin-popup {
+    max-width: 420px;
+    transform: scale(var(--options-scale, 1));
 }
 
 .options-popup-title {

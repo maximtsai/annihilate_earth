@@ -464,7 +464,9 @@ async function run(mode) {
             uiContainer.style.height = '100%';
             uiContainer.style.transform = 'none';
         }
-        document.documentElement.style.setProperty('--ui-scale', Math.min(1, window.innerWidth / 1280));
+        if (window.Game && typeof window.Game.applyUiScale === 'function') {
+            window.Game.applyUiScale();
+        }
 
         const scaleHeight = (window.innerHeight * 0.88) / 720;
         const isLandscape = window.innerWidth >= window.innerHeight;
@@ -5014,11 +5016,13 @@ async function run(mode) {
                 window.PlatformBridge.gameplayStart();
             }
         }
-        window.removeEventListener('mousedown', triggerFirstClickGameplayStart, true);
+        window.removeEventListener('pointerdown', triggerFirstClickGameplayStart, true);
         window.removeEventListener('touchstart', triggerFirstClickGameplayStart, true);
     };
-    window.addEventListener('mousedown', triggerFirstClickGameplayStart, true);
-    window.addEventListener('touchstart', triggerFirstClickGameplayStart, true);
+    window.addEventListener('pointerdown', triggerFirstClickGameplayStart, true);
+    if (!window.PointerEvent) {
+        window.addEventListener('touchstart', triggerFirstClickGameplayStart, true);
+    }
 
     // Prevent context menu from popping up on the page (CrazyGames common fixes)
     document.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -5047,12 +5051,25 @@ async function run(mode) {
     }, { passive: false });
 
     // Scale-aware input handler directly on gameWorld to allow clicks on black bars
-    gameWorld.addEventListener('mousedown', (e) => {
+    function _getPointerClientXY(e) {
+        // Defensive coordinate check for mock touch profiles
+        if (e.touches && e.touches.length > 0) {
+            var t = e.touches[0];
+            return { x: t.clientX !== undefined ? t.clientX : 0, y: t.clientY !== undefined ? t.clientY : 0 };
+        }
+        if (e.changedTouches && e.changedTouches.length > 0) {
+            var t2 = e.changedTouches[0];
+            return { x: t2.clientX !== undefined ? t2.clientX : 0, y: t2.clientY !== undefined ? t2.clientY : 0 };
+        }
+        return { x: e.clientX || 0, y: e.clientY || 0 };
+    }
+
+    function onPointerDown(e) {
         if (window.gamePausedForAd) return;
         if (e.target.closest('.weapon-button') || e.target.closest('.planet-btn') || e.target.closest('.options-toggle-wrapper') || e.target.closest('.options-hitbox') || e.target.closest('.options-popup-overlay') || e.target.closest('.weapon-bar-wrapper') || e.target.closest('.victory-screen') || e.target.closest('.loading-screen')) {
             return;
         }
-        if (canvas) canvas.focus(); // Focus canvas to redirect keyboard shortcuts
+        if (canvas) canvas.focus();
         startBGM();
         if (!gameplayStarted) {
             gameplayStarted = true;
@@ -5060,97 +5077,87 @@ async function run(mode) {
                 window.PlatformBridge.gameplayStart();
             }
         }
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / SCREEN_W;
-        const scaleY = rect.height / SCREEN_H;
-        const x = (e.clientX - rect.left) / scaleX;
-        const y = (e.clientY - rect.top) / scaleY;
+        var pos = _getPointerClientXY(e);
+        var rect = canvas.getBoundingClientRect();
+        var scaleX = rect.width / SCREEN_W;
+        var scaleY = rect.height / SCREEN_H;
+        var x = (pos.x - rect.left) / scaleX;
+        var y = (pos.y - rect.top) / scaleY;
         pointerX = x;
         pointerY = y;
         showPointer = true;
 
-        // Check shooting star click
-        if (window.ShootingStarManager && window.ShootingStarManager.checkClick(x, y)) {
-            return;
-        }
+        if (window.ShootingStarManager && window.ShootingStarManager.checkClick(x, y)) return;
 
         if (mode === 'play') {
             isHolding = true;
             missileLaunchTimer = 0;
             spawnWeapon(x, y);
         }
-    });
-    gameWorld.addEventListener('mousemove', (e) => {
-        if (window.gamePausedForAd) return;
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / SCREEN_W;
-        const scaleY = rect.height / SCREEN_H;
-        pointerX = (e.clientX - rect.left) / scaleX;
-        pointerY = (e.clientY - rect.top) / scaleY;
-        showPointer = true;
-    });
+    }
 
-    gameWorld.addEventListener('mouseleave', () => {
+    function onPointerMove(e) {
+        if (window.gamePausedForAd) return;
+        var pos = _getPointerClientXY(e);
+        var rect = canvas.getBoundingClientRect();
+        var scaleX = rect.width / SCREEN_W;
+        var scaleY = rect.height / SCREEN_H;
+        pointerX = (pos.x - rect.left) / scaleX;
+        pointerY = (pos.y - rect.top) / scaleY;
+        showPointer = true;
+    }
+
+    function onPointerLeave() {
         showPointer = false;
-    });
+    }
 
-    gameWorld.addEventListener('touchstart', (e) => {
-        if (window.gamePausedForAd) return;
-        if (e.target.closest('.weapon-button') || e.target.closest('.planet-btn') || e.target.closest('.options-toggle-wrapper') || e.target.closest('.options-hitbox') || e.target.closest('.options-popup-overlay') || e.target.closest('.weapon-bar-wrapper') || e.target.closest('.victory-screen') || e.target.closest('.loading-screen')) {
-            return;
-        }
-        if (canvas) canvas.focus(); // Focus canvas on touch gesture
-        startBGM();
-        if (!gameplayStarted) {
-            gameplayStarted = true;
-            if (window.PlatformBridge) {
-                window.PlatformBridge.gameplayStart();
+    // Primary: Pointer Events (modern browsers, including iOS 13+)
+    gameWorld.addEventListener('pointerdown', onPointerDown);
+    gameWorld.addEventListener('pointermove', onPointerMove);
+    gameWorld.addEventListener('pointerleave', onPointerLeave);
+
+    // Fallback: Touch Events (only for browsers without PointerEvent, e.g. iOS < 13)
+    if (!window.PointerEvent) {
+        gameWorld.addEventListener('touchstart', function (e) {
+            if (window.gamePausedForAd) return;
+            if (e.target.closest('.weapon-button') || e.target.closest('.planet-btn') || e.target.closest('.options-toggle-wrapper') || e.target.closest('.options-hitbox') || e.target.closest('.options-popup-overlay') || e.target.closest('.weapon-bar-wrapper') || e.target.closest('.victory-screen') || e.target.closest('.loading-screen')) return;
+            if (canvas) canvas.focus();
+            startBGM();
+            if (!gameplayStarted) {
+                gameplayStarted = true;
+                if (window.PlatformBridge) window.PlatformBridge.gameplayStart();
             }
-        }
-        e.preventDefault(); // Prevents duplicate mouse trigger on mobile
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / SCREEN_W;
-        const scaleY = rect.height / SCREEN_H;
-
-        // Defensive coordinate check for mock touch profiles
-        const touch = (e.touches && e.touches.length > 0) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
-        const clientX = touch.clientX !== undefined ? touch.clientX : 0;
-        const clientY = touch.clientY !== undefined ? touch.clientY : 0;
-
-        const x = (clientX - rect.left) / scaleX;
-        const y = (clientY - rect.top) / scaleY;
-        pointerX = x;
-        pointerY = y;
-        showPointer = true;
-
-        // Check shooting star click
-        if (window.ShootingStarManager && window.ShootingStarManager.checkClick(x, y)) {
-            return;
-        }
-
-        if (mode === 'play') {
-            isHolding = true;
-            missileLaunchTimer = 0;
-            spawnWeapon(x, y);
-        }
-    }, { passive: false });
-
-    gameWorld.addEventListener('touchmove', (e) => {
-        if (window.gamePausedForAd) return;
-        e.preventDefault(); // Prevents screen dragging/scrolling on mobile devices
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = rect.width / SCREEN_W;
-        const scaleY = rect.height / SCREEN_H;
-
-        // Defensive coordinate check for mock touch profiles
-        const touch = (e.touches && e.touches.length > 0) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
-        const clientX = touch.clientX !== undefined ? touch.clientX : 0;
-        const clientY = touch.clientY !== undefined ? touch.clientY : 0;
-
-        pointerX = (clientX - rect.left) / scaleX;
-        pointerY = (clientY - rect.top) / scaleY;
-        showPointer = true;
-    }, { passive: false });
+            e.preventDefault();
+            var touch = (e.touches && e.touches.length > 0) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
+            var clientX = touch.clientX !== undefined ? touch.clientX : 0;
+            var clientY = touch.clientY !== undefined ? touch.clientY : 0;
+            var rect = canvas.getBoundingClientRect();
+            var scaleX = rect.width / SCREEN_W;
+            var scaleY = rect.height / SCREEN_H;
+            var x = (clientX - rect.left) / scaleX;
+            var y = (clientY - rect.top) / scaleY;
+            pointerX = x; pointerY = y; showPointer = true;
+            if (window.ShootingStarManager && window.ShootingStarManager.checkClick(x, y)) return;
+            if (mode === 'play') {
+                isHolding = true;
+                missileLaunchTimer = 0;
+                spawnWeapon(x, y);
+            }
+        }, { passive: false });
+        gameWorld.addEventListener('touchmove', function (e) {
+            if (window.gamePausedForAd) return;
+            e.preventDefault();
+            var touch = (e.touches && e.touches.length > 0) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
+            var clientX = touch.clientX !== undefined ? touch.clientX : 0;
+            var clientY = touch.clientY !== undefined ? touch.clientY : 0;
+            var rect = canvas.getBoundingClientRect();
+            var scaleX = rect.width / SCREEN_W;
+            var scaleY = rect.height / SCREEN_H;
+            pointerX = (clientX - rect.left) / scaleX;
+            pointerY = (clientY - rect.top) / scaleY;
+            showPointer = true;
+        }, { passive: false });
+    }
 
     function handleLightningRelease() {
         if (selectedWeapon === 'lightning') {
@@ -5176,27 +5183,32 @@ async function run(mode) {
         }
     }
 
-    window.addEventListener('mouseup', () => {
+    function onPointerUp() {
         if (window.gamePausedForAd) return;
         isHolding = false;
         soundManager.stopLoop('sfx_laser_fire');
         soundManager.stopLoop('sfx_laser_hum');
         handleLightningRelease();
-    });
+    }
 
-    window.addEventListener('touchend', () => {
-        if (window.gamePausedForAd) return;
-        isHolding = false;
-        soundManager.stopLoop('sfx_laser_fire');
-        soundManager.stopLoop('sfx_laser_hum');
-        handleLightningRelease();
-    });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
-    window.addEventListener('touchcancel', () => {
-        if (window.gamePausedForAd) return;
-        isHolding = false;
-        handleLightningRelease();
-    });
+    // Fallback for iOS < 13
+    if (!window.PointerEvent) {
+        window.addEventListener('touchend', function () {
+            if (window.gamePausedForAd) return;
+            isHolding = false;
+            soundManager.stopLoop('sfx_laser_fire');
+            soundManager.stopLoop('sfx_laser_hum');
+            handleLightningRelease();
+        });
+        window.addEventListener('touchcancel', function () {
+            if (window.gamePausedForAd) return;
+            isHolding = false;
+            handleLightningRelease();
+        });
+    }
 
     function handleVisibilityChange() {
         if (document.hidden || !document.hasFocus()) {
