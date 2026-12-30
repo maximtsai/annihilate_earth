@@ -1341,3 +1341,76 @@ Replication:
        4. Clean boot: assert the happy path still boots exactly once
           (`bootLoadHandled` latches, boot logic does not re-run).
 
+--------------------------------------------------------------------------------
+30. CANCELLING A UI SCALE TRANSFORM ON A SINGLE AXIS
+--------------------------------------------------------------------------------
+Context: Games commonly scale their whole HTML overlay with one variable — `transform: scale(var(--ui-scale))` on each panel — so text, padding and controls grow and shrink together with the viewport. The catch is that `transform` does NOT participate in layout: it scales the box AFTER layout has been computed. So a panel declared `width: 90%` renders at `90% x ui-scale`, not 90%. On a narrow portrait phone where `ui-scale` is well below 1, a modal that should span 90% of the screen visually occupies ~60% and looks lost in the middle of the viewport. Removing the transform fixes the width but de-scales the panel's own contents (fonts, padding, sliders), which is the wrong trade.
+Replication:
+  A) Keep the transform. Pre-divide the dimension you want fixed by the same scale factor, so the transform exactly cancels on that ONE axis while everything else still scales:
+     ```css
+     .modal-box {
+         /* Renders at 90% of the container, not 90% x ui-scale. */
+         width: calc(90% / var(--ui-scale, 1));
+         transform: scale(var(--ui-scale, 1));
+     }
+     ```
+     The layout box is deliberately oversized (at ui-scale 0.66 a 90% target lays out at ~137%); the transform shrinks it back to the intended rendered size. Height, padding, font-size and border-radius are untouched and keep scaling normally.
+  B) Divide EVERY competing constraint on that axis, especially `max-width`. A raw `max-width` is applied during layout, so it clamps the deliberately-oversized box before the transform ever runs and silently caps the rendered result far below target:
+     ```css
+     /* WRONG — the 440px cap binds first: a 90% target needing 535px of layout
+        width is clamped to 440px, rendering at 440 x 0.66 = 290px. */
+     width: calc(90% / var(--ui-scale, 1));
+     max-width: 440px;
+
+     /* RIGHT — the cap is expressed in rendered pixels too. */
+     width: calc(90% / var(--ui-scale, 1));
+     max-width: calc(440px / var(--ui-scale, 1));
+     ```
+     Note the behavioural consequence: the cap is now a constant rendered size rather than one that grows with the UI scale. That is usually what you want for a modal, and the difference is small wherever `ui-scale` is near 1, but it IS a change — scope the whole rule inside a `@media (orientation: portrait)` block if the large-screen cap should keep scaling.
+  C) Warning: if the element is a FLEX ITEM, add `flex-shrink: 0`. Flex items default to `flex-shrink: 1`, so flexbox will shrink the intentionally-oversized layout box back down to the container width and silently undo the division — the symptom is that the rule "does nothing" with no error anywhere:
+     ```css
+     .modal-overlay { display: flex; align-items: center; justify-content: center; }
+     .modal-box {
+         width: calc(90% / var(--ui-scale, 1));
+         max-width: calc(440px / var(--ui-scale, 1));
+         flex-shrink: 0;   /* REQUIRED — otherwise the width above is shrunk away */
+         transform: scale(var(--ui-scale, 1));
+     }
+     ```
+     Absolutely positioned panels are immune to this and need only (A) and (B).
+  D) The oversized layout box overflows its centering container by design. This is safe with the default `transform-origin: 50% 50%`: flex/absolute centring places the box symmetrically, and scaling about the centre pulls it back to the intended rendered width, still centred. Do not change `transform-origin` on such an element without recomputing the offsets.
+  E) Prefer `%` over `vw` for the numerator when the game may be embedded in an iframe (portals such as CrazyGames and YouTube Playables always are). `vw` measures the viewport, `%` measures the game container — inside an iframe narrower than the viewport, `vw` silently overshoots.
+  F) Diagnosing this class of bug: compute the expected rendered size by hand and compare against the measured one. If `rendered ≈ intended x ui-scale`, the transform is being applied on top of an unadjusted layout value:
+     ```javascript
+     const el = document.querySelector('.modal-box');
+     const scale = getComputedStyle(document.documentElement).getPropertyValue('--ui-scale');
+     // getBoundingClientRect() reports the POST-transform (rendered) box;
+     // offsetWidth reports the PRE-transform (layout) box. The ratio is the scale.
+     console.log(el.getBoundingClientRect().width, el.offsetWidth, scale);
+     ```
+     That `getBoundingClientRect()` vs `offsetWidth` divergence is the definitive tell that a transform sits between layout and render.
+
+--------------------------------------------------------------------------------
+31. CAPPING UI SCALE ASPECT RATIO ON EXTREMELY TALL NARROW SCREENS
+--------------------------------------------------------------------------------
+Context: Games that base their UI scaling formula on height (e.g., `(height * dpr) / baseHeight`) work well on standard aspect ratios, but fail on modern ultra-tall narrow devices (e.g. 20:9 or 21:9 phones, or high-aspect-ratio browser windows where `h / w > 1.8`). On these screens, height keeps growing while width remains narrow, causing `ui-scale` to continuously inflate and make UI elements (HUD, panels, buttons) excessively large for the available width.
+Replication:
+  A) In your `applyUiScale` calculation, clamp the effective height used for scaling when portrait aspect ratio exceeds 1.8 (`h / w > 1.8`):
+     ```javascript
+     window.Game.applyUiScale = function () {
+         var dpr = Math.min(window.devicePixelRatio || 1, 2);
+         var world = document.getElementById('game-world');
+         var h = (world && world.clientHeight) || window.innerHeight || 0;
+         var w = (world && world.clientWidth) || window.innerWidth || 0;
+         var isPortrait = h > w;
+         // Cap effective calculation height at 1.8 * width on tall narrow portrait screens
+         var calcH = (isPortrait && w > 0 && (h / w) > 1.8) ? (w * 1.8) : h;
+         var baseHeight = (window.Game && window.Game.BASE_HEIGHT) || 1280;
+         var heightScale = (calcH * dpr) / baseHeight;
+         var uiScale = (heightScale + 0.14) / dpr;
+         document.documentElement.style.setProperty('--ui-scale', isPortrait ? uiScale * 0.9 : uiScale * 1.12);
+     };
+     ```
+  B) Why this works:
+     - On standard screens (h/w <= 1.8), `calcH = h`, so scaling behavior is completely unchanged.
+     - On extra-tall narrow screens (h/w > 1.8), `calcH` locks at `1.8 * w`. Increasing screen height further without increasing width will no longer inflate the UI scale, keeping HUD elements proportionally sized relative to screen width.
