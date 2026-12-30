@@ -7,7 +7,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Annihilate Earth</title>
+    <title>ANNIHILATE EARTH</title>
+    <link rel="icon" type="image/png" href="assets/favicon.png">
+    <link rel="shortcut icon" href="assets/favicon.png">
     <link rel="stylesheet" href="assets/fonts/local-fonts.css">
     <link rel="stylesheet" href="style.css">
     <script>
@@ -58,6 +60,10 @@
                     <div class="loading-bar-fill" id="loading-bar-fill"></div>
                 </div>
                 <div class="loading-status" id="loading-status">Loading assets...</div>
+                <div class="loading-failure" id="loading-failure" hidden>
+                    <div class="loading-failure-text" id="loading-failure-text">LOADING INTERRUPTED</div>
+                    <button class="loading-failure-retry" id="loading-failure-retry" type="button">RETRY</button>
+                </div>
             </div>
         </div>
         <canvas id="background-canvas"></canvas>
@@ -380,7 +386,7 @@
                             style="display: flex; gap: 15px; justify-content: center; width: 100%;">
                             <button id="ad-spin-no" class="ad-spin-cancel-btn" disabled>NEVERMIND</button>
                             <button id="ad-spin-yes" class="options-reset-button" disabled
-                                style="margin: 0; width: 40%; height: 38px; background: rgba(255, 230, 0, 0.08); border-color: rgba(255, 230, 0, 0.4); color: #ffe600;">
+                                style="margin: 0; width: 40%; height: 44px; background: rgba(255, 230, 0, 0.08); border-color: rgba(255, 230, 0, 0.4); color: #ffe600;">
                                 WATCH!</button>
                         </div>
                     </div>

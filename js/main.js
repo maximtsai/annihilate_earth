@@ -195,7 +195,9 @@ const essentialSoundIds = [
     'sfx_explosion_small', 'sfx_explosion_medium', 'sfx_explosion_large',
     'sfx_victory'
 ];
-essentialSoundIds.forEach(id => soundManager.load(id));
+// Kept so run() can gate the end of the loading bar on these actually decoding.
+// SoundManager.load() never rejects, so this always settles.
+const essentialSoundsReady = Promise.all(essentialSoundIds.map(id => soundManager.load(id)));
 
 window.deferredSoundIds = [
     'sfx_laser_fire', 'sfx_laser_hum', 'sfx_laser_crack',
@@ -255,74 +257,167 @@ function extractSprite(frameName) {
     canvas.height = spriteInfo.sourceSize.h;
     const ctx = canvas.getContext('2d');
 
-    const sx = f.x;
-    const sy = f.y;
-    const sw = f.w;
-    const sh = f.h;
-
     const dx = spriteInfo.spriteSourceSize ? spriteInfo.spriteSourceSize.x : 0;
     const dy = spriteInfo.spriteSourceSize ? spriteInfo.spriteSourceSize.y : 0;
-    const dw = sw;
-    const dh = sh;
 
-    ctx.drawImage(atlasImage, sx, sy, sw, sh, dx, dy, dw, dh);
+    if (spriteInfo.rotated) {
+        // TexturePacker rotates frames 90 degrees CCW to pack them into the atlas.
+        // In the atlas, the texture rectangle has width f.h and height f.w at (f.x, f.y).
+        // Draw the rotated rectangle upright at (dx, dy).
+        ctx.save();
+        ctx.translate(dx + f.w, dy);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(atlasImage, f.x, f.y, f.h, f.w, 0, 0, f.h, f.w);
+        ctx.restore();
+    } else {
+        const sx = f.x;
+        const sy = f.y;
+        const sw = f.w;
+        const sh = f.h;
+        const dw = sw;
+        const dh = sh;
+        ctx.drawImage(atlasImage, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
     return canvas;
 }
 
-function loadSpritesAtlas() {
+// ─── #29 Asset loader failure handling & automatic retry ───
+// A dropped request must not resolve as success: booting with a blank atlas
+// crashes later, far from the real cause. Retry with a capped backoff and, if
+// the asset is genuinely unreachable, halt boot and tell the player.
+const ASSET_MAX_ATTEMPTS = 3;
+
+function assetRetryDelay(attempt) {
+    return Math.min(1000 * attempt, 3000);
+}
+
+// Cache-bust retries so a cached error response isn't replayed verbatim.
+function retryUrl(url, attempt) {
+    if (attempt === 1) return url;
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'retry=' + attempt;
+}
+
+function loadImageWithRetry(img, url, label) {
     return new Promise((resolve) => {
-        let jsonLoaded = false;
-        let imgLoaded = false;
-
-        const checkResolve = () => {
-            if (jsonLoaded && imgLoaded) {
-                fistImage = extractSprite('fist_punch_up.webp');
-                spriteOrange = extractSprite('orange.webp');
-                spriteVermillionRed = extractSprite('vermillion_red.webp');
-                spriteLightOrange = extractSprite('light_orange.webp');
-                spriteWhiteGold = extractSprite('white_gold.webp');
-                spriteBrightYellow = extractSprite('bright_yellow.webp');
-                spriteSmokeStandard = extractSprite('smoke_standard.webp');
-                spriteSmokeMissile = extractSprite('smoke_missile.webp');
-                spriteDuck = extractSprite('duck.png');
-
-                // Planet and core glows
-                earthGlow = extractSprite('earth-glow.png');
-                marsGlow = extractSprite('mars-glow.png');
-                neptuneGlow = extractSprite('neptune-glow.png');
-                jupiterGlow = extractSprite('jupiter-glow.png');
-                neutronStarGlow = extractSprite('neutron-star-glow.png');
-                sunCorona = extractSprite('sun-corona.png');
-                sunCoreGlow = extractSprite('sun-core-glow.png');
-                magmaCoreGlow = extractSprite('magma-core-glow.png');
-
-                resolve();
-            }
+        let attempt = 0;
+        const tryLoad = () => {
+            attempt++;
+            img.onload = () => resolve(true);
+            img.onerror = () => {
+                if (attempt < ASSET_MAX_ATTEMPTS) {
+                    console.warn(`Asset load failed (attempt ${attempt}/${ASSET_MAX_ATTEMPTS}): ${label}`);
+                    setTimeout(tryLoad, assetRetryDelay(attempt));
+                } else {
+                    console.error(`Failed to load ${label} after ${ASSET_MAX_ATTEMPTS} attempts`);
+                    resolve(false);
+                }
+            };
+            img.src = retryUrl(url, attempt);
         };
-
-        atlasImage.onload = () => {
-            imgLoaded = true;
-            checkResolve();
-        };
-        atlasImage.onerror = () => {
-            console.error("Failed to load sprites.png");
-            resolve();
-        };
-
-        atlasImage.src = './assets/sprites.png';
-
-        fetch('./assets/sprites.json')
-            .then(res => res.json())
-            .then(data => {
-                atlasData = data;
-                jsonLoaded = true;
-                checkResolve();
-            })
-            .catch(err => {
-                console.error("Failed to load sprites.json:", err);
-                resolve();
-            });
+        tryLoad();
     });
+}
+
+async function fetchJsonWithRetry(url, label) {
+    for (let attempt = 1; attempt <= ASSET_MAX_ATTEMPTS; attempt++) {
+        try {
+            const res = attempt === 1
+                ? await fetch(url)
+                : await fetch(retryUrl(url, attempt), { cache: 'reload' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+        } catch (err) {
+            if (attempt < ASSET_MAX_ATTEMPTS) {
+                console.warn(`Asset load failed (attempt ${attempt}/${ASSET_MAX_ATTEMPTS}): ${label}`, err);
+                await new Promise(r => setTimeout(r, assetRetryDelay(attempt)));
+            } else {
+                console.error(`Failed to load ${label} after ${ASSET_MAX_ATTEMPTS} attempts`, err);
+            }
+        }
+    }
+    return null;
+}
+
+// Shows the permanent-failure state on the loading screen. `onRetry` must
+// re-issue the real requests — clearing bookkeeping alone would "succeed" with
+// the assets still missing.
+let loadingFailureRetryBusy = false;
+function showLoadingFailureUI(onRetry) {
+    const box = document.getElementById('loading-failure');
+    const text = document.getElementById('loading-failure-text');
+    const btn = document.getElementById('loading-failure-retry');
+    const t = translations[currentLanguage] || translations['en'];
+
+    if (text) text.textContent = t.loadFailed || 'LOADING INTERRUPTED\nCheck your connection and try again.';
+    if (btn) {
+        btn.textContent = t.loadRetry || 'RETRY';
+        btn.disabled = false;
+    }
+    if (loadingStatus) loadingStatus.textContent = '';
+    if (!box) {
+        console.error('Loading failure UI is missing from the DOM.');
+        return;
+    }
+    box.hidden = false;
+    loadingFailureRetryBusy = false;
+
+    if (btn && !btn._retryBound) {
+        btn._retryBound = true;
+        btn.addEventListener('click', () => {
+            if (loadingFailureRetryBusy) return;   // guard double-taps
+            loadingFailureRetryBusy = true;
+            btn.disabled = true;
+            hideLoadingFailureUI();
+            setLoadingProgress(20, (translations[currentLanguage] || translations['en']).loadingAssets || 'Loading assets...');
+            Promise.resolve(btn._onRetry && btn._onRetry()).catch(err => {
+                console.error('Retry attempt failed', err);
+            });
+        });
+    }
+    if (btn) btn._onRetry = onRetry;
+}
+
+function hideLoadingFailureUI() {
+    const box = document.getElementById('loading-failure');
+    if (box) box.hidden = true;
+}
+
+function extractAtlasSprites() {
+    fistImage = extractSprite('fist_punch_up.webp');
+    spriteOrange = extractSprite('orange.webp');
+    spriteVermillionRed = extractSprite('vermillion_red.webp');
+    spriteLightOrange = extractSprite('light_orange.webp');
+    spriteWhiteGold = extractSprite('white_gold.webp');
+    spriteBrightYellow = extractSprite('bright_yellow.webp');
+    spriteSmokeStandard = extractSprite('smoke_standard.webp');
+    spriteSmokeMissile = extractSprite('smoke_missile.webp');
+    spriteDuck = extractSprite('duck.png');
+
+    // Planet and core glows
+    earthGlow = extractSprite('earth-glow.png');
+    marsGlow = extractSprite('mars-glow.png');
+    neptuneGlow = extractSprite('neptune-glow.png');
+    jupiterGlow = extractSprite('jupiter-glow.png');
+    neutronStarGlow = extractSprite('neutron-star-glow.png');
+    sunCorona = extractSprite('sun-corona.png');
+    sunCoreGlow = extractSprite('sun-core-glow.png');
+    magmaCoreGlow = extractSprite('magma-core-glow.png');
+}
+
+// Resolves true only when BOTH halves of the atlas are actually usable.
+// "Request finished" is not "load succeeded" — a missing page or manifest here
+// means every sprite in the game would draw blank.
+async function loadSpritesAtlas() {
+    const [imgOk, data] = await Promise.all([
+        loadImageWithRetry(atlasImage, './assets/sprites.png', 'sprites.png'),
+        fetchJsonWithRetry('./assets/sprites.json', 'sprites.json')
+    ]);
+
+    if (!imgOk || !data) return false;
+
+    atlasData = data;
+    extractAtlasSprites();
+    return true;
 }
 
 setLoadingProgress(40, (translations[currentLanguage] || translations['en']).loadingWeaponAssets || 'Loading weapon assets...');
@@ -380,8 +475,24 @@ function getGradientCanvas(color) {
 }
 
 async function run(mode) {
-    // Load spritesheet atlas assets first
-    await loadSpritesAtlas();
+    // Load spritesheet atlas assets first. #29 — if it is permanently
+    // unreachable, halt boot and offer a retry instead of continuing into a
+    // session where every sprite is blank. Nothing below has run yet, so
+    // re-entering run() from the retry button is safe.
+    if (!await loadSpritesAtlas()) {
+        showLoadingFailureUI(() => run(mode));
+        return;
+    }
+    hideLoadingFailureUI();
+
+    // #18 — the loading bar must not reach 100% before the sounds it claims to
+    // be loading are decoded, or the first tap plays nothing. Capped so a single
+    // stalled request can't hold the game hostage; missing sounds degrade to
+    // silence and are retried lazily by SoundManager.
+    await Promise.race([
+        essentialSoundsReady,
+        new Promise(resolve => setTimeout(resolve, 8000))
+    ]);
 
     // Wait for local fonts to load to prevent canvas text rendering fallback glitches
     if (document.fonts && typeof document.fonts.ready !== 'undefined') {
@@ -443,9 +554,10 @@ async function run(mode) {
     const gameContainer = document.getElementById('game-container');
     const uiContainer = document.getElementById('ui-container');
     function resizeBackground() {
-        // Render at 50% resolution to drastically reduce GPU pixel fill-rate on high-DPI/mobile screens
-        bgCanvas.width = Math.ceil(window.innerWidth * 0.5);
-        bgCanvas.height = Math.ceil(window.innerHeight * 0.5);
+        // Native 1:1 pixel resolution for crisp stars and nebula rendering
+        bgCanvas.width = window.innerWidth;
+        bgCanvas.height = window.innerHeight;
+        bakeNebulaCanvas(bgCanvas.width, bgCanvas.height);
         if (gameContainer) {
             const scaleY = window.innerHeight / SCREEN_H;
             const isVertical = window.innerHeight > window.innerWidth;
@@ -467,6 +579,8 @@ async function run(mode) {
         if (window.Game && typeof window.Game.applyUiScale === 'function') {
             window.Game.applyUiScale();
         }
+        // Screen shake uses its own width-based factor, separate from the CSS --ui-scale
+        currentUIScale = Math.min(1, window.innerWidth / 1280);
 
         const scaleHeight = (window.innerHeight * 0.88) / 720;
         const isLandscape = window.innerWidth >= window.innerHeight;
@@ -484,10 +598,16 @@ async function run(mode) {
         // Ad spin popup scale (base size 693x572)
         const adScaleH = (window.innerHeight * 0.88) / 572;
         const adScaleW = (window.innerWidth * 0.94) / 693;
-        const adSpinScale = Math.min(1.0, Math.min(adScaleW, adScaleH));
+        const adSpinScale = Math.min(1.05, Math.min(1.0, Math.min(adScaleW, adScaleH)) + 0.15);
         document.documentElement.style.setProperty('--ad-spin-scale', adSpinScale);
     }
-    window.addEventListener('resize', resizeBackground);
+    // #19 — ResizeObserver with window.resize fallback for older browsers (iOS < 13.4, Safari < 13.1)
+    if (window.ResizeObserver) {
+        const _resizeObserver = new ResizeObserver(resizeBackground);
+        _resizeObserver.observe(gameWorld);
+    } else {
+        window.addEventListener('resize', resizeBackground);
+    }
     resizeBackground();
 
     // Translate loading screen
@@ -1132,6 +1252,7 @@ async function run(mode) {
                 ft.life -= deltaTime;
                 if (ft.life <= 0) {
                     floatingTexts.splice(i, 1);
+                    _releaseFloatingText(ft); // return to pool (#6 GC optimisation)
                 }
             }
 
@@ -1211,8 +1332,8 @@ async function run(mode) {
                         const beamDirX = CENTER_X - spawnX;
                         const beamDirY = CENTER_Y - spawnY;
 
-                        // Fetch the pixel buffer ONCE for this entire tick's 10-ray sweep
-                        const sharedImgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+                        // Fetch the pixel buffer ONCE for this entire tick's 10-ray sweep via shared cache
+                        const sharedImgData = getSharedPlanetData();
 
                         let anyHit = false;
                         let playedStrikeSound = false;
@@ -1678,7 +1799,7 @@ async function run(mode) {
                             const localHit = screenToLocal(tent.targetX, tent.targetY, CENTER_X, CENTER_Y, planetRotation);
 
                             // Slightly reduced tighter crater explosion (5% bigger: 1.1 * 1.1 * 1.05)
-                            createExplosion(localHit.x, localHit.y, Math.floor(w.explosionRadius * 1.3), w.shakeIntensity * 3, 'kraken', false, false);
+                            createExplosion(localHit.x, localHit.y, Math.floor(w.explosionRadius * 1.3), w.shakeIntensity, 'kraken', false, false);
 
                             // Play a loud cracking/rupturing sound
                             if (!w.hasPlayedSound) {
@@ -1806,7 +1927,10 @@ async function run(mode) {
                 } else if (w.state === 'stuck') {
                     w.stuckTimer -= deltaTime;
 
-                    if (Math.random() < 0.08) {
+                    // Fixed-rate rumble tick (independent of refresh rate)
+                    w.sfxTimer = (w.sfxTimer || 0) + deltaTime;
+                    if (w.sfxTimer >= 0.21) {
+                        w.sfxTimer = 0;
                         soundManager.play('sfx_ui_switch', false, 0.3, 800);
                     }
 
@@ -1890,6 +2014,9 @@ async function run(mode) {
                             isOval: true,
                             angle: w.angle
                         });
+
+                        // Carve Stage 1 tapering tree-branch cracks directly into planet surface
+                        carveFistImpactCracksStage1(w);
 
                         w.state = 'sinking';
                         w.timer = 0.0;
@@ -1979,6 +2106,9 @@ async function run(mode) {
                         w.contactY = w.y;
                         w.targetX = w.x + Math.cos(w.angle) * 65;
                         w.targetY = w.y + Math.sin(w.angle) * 65;
+
+                        // Carve Stage 2 cracks (extends first cracks longer, branches further and an extra time)
+                        carveFistImpactCracksStage2(w);
                     }
 
                 } else if (w.state === 'ramming') {
@@ -2116,8 +2246,10 @@ async function run(mode) {
                     }
                 }
 
-                // Spawn sand/dust particles trailing from body segments
-                if (Math.random() < 0.45) {
+                // Spawn sand/dust particles trailing from body segments (fixed rate, not per-frame)
+                worm.dustTimer = (worm.dustTimer || 0) + deltaTime;
+                if (worm.dustTimer >= 0.037 / particleBudget) {
+                    worm.dustTimer = 0;
                     const followSegment = worm.segments[3 + Math.floor(Math.random() * 3)] || head;
                     const pAngle = Math.random() * Math.PI * 2;
                     const pSpeed = Math.random() * 1.5 + 0.5;
@@ -2324,10 +2456,15 @@ async function run(mode) {
                 // Spawn invisible rain particles during growing phase (0 to 5s)
                 if (bh.time <= 5.0) {
                     const progress = Math.min(1.0, bh.time / 5.0);
-                    const spawnChance = (0.12 + progress * 0.35) * 0.8;
+                    // Spawn interval in seconds, refresh-rate independent (was per-frame chance).
+                    // particleBudget scales the interval up (fewer spawns), matching every
+                    // other emission site - it must not divide the rate.
+                    const rainInterval = 1 / ((0.12 + progress * 0.35) * 0.8 * 60 * particleBudget);
 
                     // Current behavior: rain falling from outer orbit
-                    if (Math.random() < spawnChance) {
+                    bh.rainTimer = (bh.rainTimer || 0) + deltaTime;
+                    if (bh.rainTimer >= rainInterval) {
+                        bh.rainTimer -= rainInterval;
                         const bhAngle = Math.atan2(bh.y - CENTER_Y, bh.x - CENTER_X);
                         const spreadWidth = 0.9 + progress * 2; // scales from 0.4 to 2.2 rad
                         const spreadAngle = bhAngle + (Math.random() - 0.5) * spreadWidth;
@@ -2346,7 +2483,10 @@ async function run(mode) {
                     }
 
                     // Old behavior: shoot particles outwards from the black hole itself at 25% the frequency
-                    if (Math.random() < spawnChance * 0.35) {
+                    const outwardInterval = rainInterval / 0.35;
+                    bh.outwardTimer = (bh.outwardTimer || 0) + deltaTime;
+                    if (bh.outwardTimer >= outwardInterval) {
+                        bh.outwardTimer -= outwardInterval;
                         const toPlanetAngle = Math.atan2(CENTER_Y - bh.y, CENTER_X - bh.x);
                         const spreadWidth = 2.2;
                         const spreadAngle = toPlanetAngle + (Math.random() - 0.5) * spreadWidth;
@@ -2390,8 +2530,10 @@ async function run(mode) {
                                 radius *= 0.94;
                             }
 
-                            // Play subtle crackling/crushing impact sound
-                            if (Math.random() < 0.25) {
+                            // Play subtle crackling/crushing impact sound (fixed per-projectile rate)
+                            rp.crackleTimer = (rp.crackleTimer || 0) + deltaTime;
+                            if (rp.crackleTimer >= 0.067) {
+                                rp.crackleTimer = 0;
                                 const detune = (Math.random() - 1.3) * 1400;
                                 soundManager.play('sfx_explosion_small', false, 0.15, detune);
                             }
@@ -2486,8 +2628,10 @@ async function run(mode) {
                         chunk.x += pullX + swirlX;
                         chunk.y += pullY + swirlY;
 
-                        // Spawn small dust particles behind chunk, swirling along
-                        if (Math.random() < 0.15) {
+                        // Spawn small dust particles behind chunk, swirling along (fixed per-chunk rate)
+                        chunk.dustTimer = (chunk.dustTimer || 0) + deltaTime;
+                        if (chunk.dustTimer >= 0.111 / particleBudget) {
+                            chunk.dustTimer = 0;
                             particles.push({
                                 x: chunk.x,
                                 y: chunk.y,
@@ -2799,7 +2943,7 @@ async function run(mode) {
                 }
 
                 if (p.life <= 0) {
-                    p.active = false;
+                    particles.release(p);
                 }
             }
 
@@ -2851,22 +2995,23 @@ async function run(mode) {
             const uiOverlay = _dom.uiOverlay;
             if (uiOverlay) {
                 if (isShaking && (screenShake.x !== 0 || screenShake.y !== 0)) {
-                    uiOverlay.style.transform = `translate(${screenShake.x * 0.5}px, ${screenShake.y * 0.5}px)`;
+                    uiOverlay.style.transform = `translate(${screenShake.x * 0.5 * currentUIScale}px, ${screenShake.y * 0.5 * currentUIScale}px)`;
                 } else {
                     uiOverlay.style.transform = '';
                 }
             }
 
 
-            // Twinkle background stars (throttled — only update a subset each frame)
-            const starBatchSize = Math.ceil(stars.length / 4);
-            const starOffset = Math.floor(performance.now() / 50) % 4;
+            // Twinkle background stars (throttled — update 5% of stars each frame)
+            const starBatchSize = Math.ceil(stars.length / 20);
+            const starOffset = Math.floor(performance.now() / 20) % 20;
             for (let si = starOffset * starBatchSize; si < Math.min(stars.length, (starOffset + 1) * starBatchSize); si++) {
                 const star = stars[si];
-                // Smooth sine-based twinkle blended with gentle randomness
-                const sinTwinkle = Math.sin(performance.now() * star.twinkleSpeed + si) * 0.15;
-                star.opacity += sinTwinkle * deltaTime * 2 + (Math.random() - 0.5) * star.twinkleSpeed * 2;
-                star.opacity = Math.max(0.2, Math.min(0.9, star.opacity));
+                // Smooth sine-based twinkle with increased intensity
+                const sinTwinkle = Math.sin(performance.now() * star.twinkleSpeed + si) * 0.4;
+                star.opacity += sinTwinkle * deltaTime * 8 + (Math.random() - 0.5) * star.twinkleSpeed * 1;
+                const maxOp = star.isDiamond ? 0.75 : 0.9;
+                star.opacity = Math.max(0.15, Math.min(maxOp, star.opacity));
             }
 
             // Update HUD Progress indicators
@@ -3429,8 +3574,10 @@ async function run(mode) {
 
             const baseRadius = 17.5; // Beefy Lovecraftian muscle mass!
 
-            // Eldritch crackling purple/cyan lightning along the tentacle body
-            if (Math.random() < 0.15) {
+            // Eldritch crackling purple/cyan lightning along the tentacle body (fixed flicker rate)
+            tent.lightningTimer = (tent.lightningTimer || 0) + frameDeltaTime;
+            if (tent.lightningTimer >= 0.111 / particleBudget) {
+                tent.lightningTimer = 0;
                 ctx.save();
                 ctx.strokeStyle = Math.random() > 0.45 ? '#d946ef' : '#00f3ff';
                 ctx.lineWidth = 1.4;
@@ -3697,6 +3844,295 @@ async function run(mode) {
         ctx.restore();
     }
 
+    // -------------------------------------------------------------
+    // FIST IMPACT TREE CRACKS (Direct Pixel Carving into Planet Canvas)
+    // Modeled after othergame.html pixel carving system
+    // -------------------------------------------------------------
+    function carveFistImpactCracksStage1(w) {
+        const localHit = screenToLocal(w.x, w.y, CENTER_X, CENTER_Y, planetRotation);
+        const localAngle = w.angle - planetRotation;
+        const perpAngle = localAngle + Math.PI / 2;
+
+        const imgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+        const data = imgData.data;
+        const size = PLANET_CANVAS_SIZE;
+
+        let minX = size, minY = size, maxX = 0, maxY = 0;
+
+        function darkenPixel(px, py, strength) {
+            if (px < 0 || py < 0 || px >= size || py >= size) return;
+            const idx = (py * size + px) * 4;
+            if (data[idx + 3] === 0) return;
+            const s = Math.min(1, Math.max(0, strength));
+            if (s <= 0.02) return;
+            // Deep pitch black fracture
+            data[idx] = Math.floor(data[idx] * (1 - s * 0.96));
+            data[idx + 1] = Math.floor(data[idx + 1] * (1 - s * 0.96));
+            data[idx + 2] = Math.floor(data[idx + 2] * (1 - s * 0.98));
+            if (px < minX) minX = px;
+            if (py < minY) minY = py;
+            if (px > maxX) maxX = px;
+            if (py > maxY) maxY = py;
+        }
+
+        function stampCrackPoint(cx, cy, halfW, coreStrength) {
+            const r = Math.ceil(halfW + 1.1);
+            const r2 = (halfW + 0.9) * (halfW + 0.9);
+            const coreR = Math.max(0.3, halfW * 0.3);
+            const coreR2 = coreR * coreR;
+            for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 > r2) continue;
+                    let s;
+                    if (d2 <= coreR2) {
+                        s = coreStrength;
+                    } else {
+                        const d = Math.sqrt(d2);
+                        const t = (d - coreR) / Math.max(0.01, halfW + 0.9 - coreR);
+                        s = coreStrength * (1 - t) * (1 - t);
+                    }
+                    const n = ((Math.sin(cx * 0.37 + cy * 0.29 + dx * 1.7) + 1) * 0.5);
+                    s *= 0.8 + n * 0.25;
+                    darkenPixel(Math.round(cx + dx), Math.round(cy + dy), s);
+                }
+            }
+        }
+
+        function rasterizePolyline(points) {
+            for (let i = 0; i < points.length - 1; i++) {
+                const p0 = points[i];
+                const p1 = points[i + 1];
+                const dx = p1.x - p0.x;
+                const dy = p1.y - p0.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                const samples = Math.max(2, Math.ceil(dist));
+                for (let s = 0; s <= samples; s++) {
+                    const u = s / samples;
+                    const px = p0.x + dx * u;
+                    const py = p0.y + dy * u;
+                    const w = p0.w + (p1.w - p0.w) * u;
+                    const tipFade = 0.65 + 0.35 * (1 - (i + u) / Math.max(1, points.length - 1));
+                    stampCrackPoint(px, py, w, 0.98 * tipFade);
+                }
+            }
+        }
+
+        // Recursive tree branch builder for Stage 1 (moderately reaching, clean tectonic fractures)
+        function buildBranchStage1(startX, startY, angle, length, baseWidth, depth) {
+            const points = [{ x: startX, y: startY, w: baseWidth }];
+            let x = startX, y = startY;
+            let a = angle;
+            const stepLen = 6.5;
+            const steps = Math.max(5, Math.floor(length / stepLen));
+            const children = [];
+
+            for (let i = 0; i < steps; i++) {
+                const t = i / steps;
+                a += (Math.random() - 0.5) * 0.23;
+                x += Math.cos(a) * stepLen * (0.9 + Math.random() * 0.2);
+                y += Math.sin(a) * stepLen * (0.9 + Math.random() * 0.2);
+                // Needle-sharp tapering down to true point (0.1px)
+                const w = Math.max(0.1, baseWidth * (1 - t * 0.92) * (0.9 + Math.random() * 0.2));
+                points.push({ x, y, w });
+
+                // Infrequent, clean branching
+                if (depth > 0 && t > 0.30 && t < 0.75 && Math.random() < 0.20) {
+                    const side = (Math.random() < 0.5 ? -1 : 1);
+                    const bLen = length * (0.42 + Math.random() * 0.20) * (1 - t * 0.5);
+                    const bAng = a + side * (0.45 + Math.random() * 0.25);
+                    const childBranch = buildBranchStage1(x, y, bAng, bLen, baseWidth * (0.55 + Math.random() * 0.15), depth - 1);
+                    children.push(childBranch);
+                }
+            }
+
+            rasterizePolyline(points);
+
+            return {
+                points,
+                endX: x,
+                endY: y,
+                endAngle: a,
+                endWidth: points[points.length - 1].w,
+                baseWidth,
+                depth,
+                children
+            };
+        }
+
+        // 4 to 5 prominent fractures
+        const numMain = 4 + (Math.random() < 0.6 ? 1 : 0);
+        const hSpread = w.width * 0.35;
+        const mainBranches = [];
+
+        for (let k = 0; k < numMain; k++) {
+            const offsetNorm = numMain === 1 ? 0 : (k / (numMain - 1)) * 2 - 1; // -1 to +1
+            const offset = offsetNorm * hSpread;
+            const sx = localHit.x + Math.cos(perpAngle) * offset;
+            const sy = localHit.y + Math.sin(perpAngle) * offset;
+            // Clean fanning trajectory towards the planet interior
+            const ang = localAngle + offsetNorm * 0.42 + (Math.random() - 0.5) * 0.15;
+            // Shorter, controlled length: 50 - 72px
+            const len = 50 + Math.random() * 22;
+            // Thinner base width: 3.6 - 5.4px
+            const width = 3.6 + Math.random() * 1.8;
+
+            const branch = buildBranchStage1(sx, sy, ang, len, width, 1);
+            mainBranches.push(branch);
+        }
+
+        // Commit pixel modifications
+        if (maxX >= minX && maxY >= minY) {
+            const wBox = maxX - minX + 1;
+            const hBox = maxY - minY + 1;
+            hiddenCtx.putImageData(imgData, 0, 0, minX, minY, wBox, hBox);
+        }
+
+        // Save continuation data on the fist instance for impact 2
+        w.crackData = {
+            mainBranches,
+            localHit,
+            localAngle,
+            perpAngle
+        };
+    }
+
+    function carveFistImpactCracksStage2(w) {
+        if (!w.crackData) return;
+        const imgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+        const data = imgData.data;
+        const size = PLANET_CANVAS_SIZE;
+
+        let minX = size, minY = size, maxX = 0, maxY = 0;
+
+        function darkenPixel(px, py, strength) {
+            if (px < 0 || py < 0 || px >= size || py >= size) return;
+            const idx = (py * size + px) * 4;
+            if (data[idx + 3] === 0) return;
+            const s = Math.min(1, Math.max(0, strength));
+            if (s <= 0.02) return;
+            data[idx] = Math.floor(data[idx] * (1 - s * 0.96));
+            data[idx + 1] = Math.floor(data[idx + 1] * (1 - s * 0.96));
+            data[idx + 2] = Math.floor(data[idx + 2] * (1 - s * 0.98));
+            if (px < minX) minX = px;
+            if (py < minY) minY = py;
+            if (px > maxX) maxX = px;
+            if (py > maxY) maxY = py;
+        }
+
+        function stampCrackPoint(cx, cy, halfW, coreStrength) {
+            const r = Math.ceil(halfW + 1.1);
+            const r2 = (halfW + 0.9) * (halfW + 0.9);
+            const coreR = Math.max(0.3, halfW * 0.3);
+            const coreR2 = coreR * coreR;
+            for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 > r2) continue;
+                    let s;
+                    if (d2 <= coreR2) {
+                        s = coreStrength;
+                    } else {
+                        const d = Math.sqrt(d2);
+                        const t = (d - coreR) / Math.max(0.01, halfW + 0.9 - coreR);
+                        s = coreStrength * (1 - t) * (1 - t);
+                    }
+                    const n = ((Math.sin(cx * 0.37 + cy * 0.29 + dx * 1.7) + 1) * 0.5);
+                    s *= 0.8 + n * 0.25;
+                    darkenPixel(Math.round(cx + dx), Math.round(cy + dy), s);
+                }
+            }
+        }
+
+        function rasterizePolyline(points) {
+            for (let i = 0; i < points.length - 1; i++) {
+                const p0 = points[i];
+                const p1 = points[i + 1];
+                const dx = p1.x - p0.x;
+                const dy = p1.y - p0.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                const samples = Math.max(2, Math.ceil(dist));
+                for (let s = 0; s <= samples; s++) {
+                    const u = s / samples;
+                    const px = p0.x + dx * u;
+                    const py = p0.y + dy * u;
+                    const w = p0.w + (p1.w - p0.w) * u;
+                    const tipFade = 0.60 + 0.40 * (1 - (i + u) / Math.max(1, points.length - 1));
+                    stampCrackPoint(px, py, w, 0.98 * tipFade);
+                }
+            }
+        }
+
+        function buildBranchExtension(startX, startY, angle, length, startWidth, depth) {
+            const points = [{ x: startX, y: startY, w: startWidth }];
+            let x = startX, y = startY;
+            let a = angle;
+            const stepLen = 6.5;
+            const steps = Math.max(5, Math.floor(length / stepLen));
+
+            for (let i = 0; i < steps; i++) {
+                const t = i / steps;
+                a += (Math.random() - 0.5) * 0.23;
+                x += Math.cos(a) * stepLen * (0.9 + Math.random() * 0.2);
+                y += Math.sin(a) * stepLen * (0.9 + Math.random() * 0.2);
+                // Needle-sharp tapering down to true point (0.1px)
+                const w = Math.max(0.1, startWidth * (1 - t * 0.92) * (0.9 + Math.random() * 0.2));
+                points.push({ x, y, w });
+
+                // Infrequent secondary branching along extension
+                if (depth > 0 && t > 0.25 && t < 0.75 && Math.random() < 0.20) {
+                    const side = (Math.random() < 0.5 ? -1 : 1);
+                    const bLen = length * (0.42 + Math.random() * 0.20) * (1 - t * 0.4);
+                    const bAng = a + side * (0.45 + Math.random() * 0.25);
+                    buildBranchExtension(x, y, bAng, bLen, startWidth * 0.6, depth - 1);
+                }
+            }
+
+            rasterizePolyline(points);
+        }
+
+        // Process all main branches from Stage 1:
+        // 1. Re-stamp the base points with 1.3x width (deepens the root fissure)
+        // 2. Extend from the exact end of Stage 1 (shorter extension: 35 - 53px)
+        // 3. Sprout an extra generation of clean sub-branches along the fracture
+        w.crackData.mainBranches.forEach(branch => {
+            // 1. Re-deepen base
+            for (let i = 0; i < Math.min(branch.points.length, 5); i++) {
+                const pt = branch.points[i];
+                stampCrackPoint(pt.x, pt.y, pt.w * 1.3, 0.98);
+            }
+
+            // 2. Continue branch from exact stage 1 end point (tight extension: 35 - 53px)
+            const extLen = 35 + Math.random() * 18;
+            buildBranchExtension(branch.endX, branch.endY, branch.endAngle, extLen, branch.endWidth * 1.1, 1);
+
+            // 3. Extra sub-branches branching off existing Stage 1 points ("branching out an extra time")
+            for (let i = 3; i < branch.points.length - 1; i += 4) {
+                if (Math.random() < 0.35) {
+                    const pt = branch.points[i];
+                    const side = (Math.random() < 0.5 ? -1 : 1);
+                    const extraAng = branch.endAngle + side * (0.45 + Math.random() * 0.3);
+                    const extraLen = 18 + Math.random() * 10;
+                    buildBranchExtension(pt.x, pt.y, extraAng, extraLen, pt.w * 0.65, 0);
+                }
+            }
+
+            // Also extend any child branches from stage 1
+            if (branch.children) {
+                branch.children.forEach(child => {
+                    const childExtLen = 18 + Math.random() * 10;
+                    buildBranchExtension(child.endX, child.endY, child.endAngle, childExtLen, child.endWidth * 1.1, 0);
+                });
+            }
+        });
+
+        if (maxX >= minX && maxY >= minY) {
+            const wBox = maxX - minX + 1;
+            const hBox = maxY - minY + 1;
+            hiddenCtx.putImageData(imgData, 0, 0, minX, minY, wBox, hBox);
+        }
+    }
+
     function drawFivePointStar(spikes, outerRadius, innerRadius, spinAngle, fillStyle, strokeStyle = null) {
         let rot = Math.PI / 2 * 3 + spinAngle;
         let x = 0;
@@ -3766,6 +4202,229 @@ async function run(mode) {
         ctx.restore();
     }
 
+    // Starfield bucketing scratch: 16 alpha levels, each holding star indices.
+    // Reused every frame (length counters reset) to avoid any allocation.
+    const STAR_ALPHA_LEVELS = 16;
+    const starBuckets = [];
+    const starBucketCounts = new Uint8Array(STAR_ALPHA_LEVELS);
+    for (let i = 0; i < STAR_ALPHA_LEVELS; i++) starBuckets.push([]);
+
+    // Pre-rendered accretion disk for black holes. The original inline version
+    // drew 14 shadowBlur-30 strokes per frame (back ring + front ring + 12 band
+    // arcs) — the most expensive glow in the game. Everything is baked once into
+    // offscreen sprites at max black-hole size; per frame only a few scaled blits
+    // remain. The halo sprites bake glow + stroke together, so they reproduce the
+    // original single-stroke brightness exactly (no separate core blits — those
+    // would composite the stroke twice). The back half (full ring + dimmer band
+    // pass) is drawn behind the event horizon so the sphere occludes its far side;
+    // the front half (upper arc + brighter band pass) over it to warp around; the
+    // halos breathe via alpha and the bands rotate via a draw-time swirl.
+    const DISK_SQUISH = 0.32; // vertical squish that gives the disk its 3D perspective
+    let accretionDiskSprites = null;
+    function getAccretionDiskSprites() {
+        if (accretionDiskSprites) return accretionDiskSprites;
+        const size = 75; // max displaySize of any black hole
+        const margin = 50; // shadowBlur 30 + stroke bleed
+        const half = Math.ceil(size * 1.79 + margin);
+
+        function makeSprite(draw) {
+            const canvas = document.createElement('canvas');
+            canvas.width = half * 2;
+            canvas.height = half * 2;
+            const c = canvas.getContext('2d');
+            c.translate(half, half);
+            draw(c);
+            return canvas;
+        }
+        // Baked WITH the 0.32 squish already applied. shadowBlur is a device-space
+        // effect, so the original's blur was circular in screen space, applied after
+        // the squish. Baking round and squishing the sprite at blit time compresses
+        // the glow vertically (measured mean error 10.3/255); baking pre-squished
+        // and blitting with only the tilt reproduces the original (error 1.1).
+        // Safe for the rings because they need no draw-time swirl - unlike the
+        // bands, whose rotation has to happen inside the squish.
+        function bakeRing(c, color, alpha, arcTo) {
+            c.scale(1.0, DISK_SQUISH);
+            c.shadowBlur = 30;
+            c.shadowColor = 'rgba(255, 90, 0, 0.95)';
+            c.strokeStyle = `rgba(${color}, ${alpha})`;
+            c.lineWidth = size * 0.28;
+            c.beginPath();
+            c.arc(0, 0, size * 1.55, 0, arcTo);
+            c.stroke();
+        }
+        function bakeBands(c, goldAlpha, redAlpha) {
+            c.shadowBlur = 30;
+            c.shadowColor = 'rgba(255, 90, 0, 0.95)';
+            const diskRays = 6;
+            for (let j = 0; j < diskRays; j++) {
+                const angle = (j * Math.PI * 2) / diskRays;
+                c.strokeStyle = j % 2 === 0 ? `rgba(255, 215, 0, ${goldAlpha})` : `rgba(255, 70, 0, ${redAlpha})`;
+                c.lineWidth = size * 0.14;
+                c.beginPath();
+                c.arc(0, 0, size * (1.35 + (j % 3) * 0.22), angle, angle + 1.4);
+                c.stroke();
+            }
+        }
+        // Back pass (behind the event horizon): full ring + dimmer band layer
+        const backHalo = makeSprite(c => bakeRing(c, '255, 140, 0', 0.85, Math.PI * 2));
+        const backBands = makeSprite(c => bakeBands(c, 0.75, 0.6));
+        // Front pass (over the horizon): upper arc + brighter band layer
+        const frontHalo = makeSprite(c => bakeRing(c, '255, 140, 0', 0.9, Math.PI));
+        const frontBands = makeSprite(c => bakeBands(c, 0.85, 0.7));
+        accretionDiskSprites = { backHalo, backBands, frontHalo, frontBands };
+        return accretionDiskSprites;
+    }
+
+    // -------------------------------------------------------------
+    // PROCEDURAL NEBULA BACKGROUND BAKER
+    // Soft, rounded multi-tiered blue-purple nebula shapes along perimeter
+    // -------------------------------------------------------------
+    function bakeNebulaCanvas(w, h) {
+        if (!w || !h) return;
+        if (!nebulaCanvas) {
+            nebulaCanvas = document.createElement('canvas');
+        }
+        nebulaCanvas.width = w;
+        nebulaCanvas.height = h;
+        const nCtx = nebulaCanvas.getContext('2d');
+        if (!nCtx) return;
+
+        // Base space color (#000000) baked into single texture
+        nCtx.fillStyle = '#000010';
+        nCtx.fillRect(0, 0, w, h);
+
+        // -------------------------------------------------------------
+        // Restored Dark Palette
+        // -------------------------------------------------------------
+        const colorDeep = 'rgba(14, 5, 40, 0.28)';
+        const colorAccent = 'rgba(18, 8, 50, 0.26)';
+
+        // Random perturbation helper (slight natural variation in control points)
+        const rnd = (val, range = 0.035) => val + (Math.random() * 2 - 1) * range;
+
+        // =============================================================
+        // CORNER 1: TOP-LEFT (Elongated sweeping tongue + wavy crest)
+        // =============================================================
+        // Layer 1 (Deep base wave)
+        nCtx.fillStyle = colorDeep;
+        nCtx.beginPath();
+        nCtx.moveTo(0, 0);
+        nCtx.lineTo(w * rnd(0.44), 0);
+        nCtx.bezierCurveTo(w * rnd(0.36), h * rnd(0.12), w * rnd(0.42), h * rnd(0.26), w * rnd(0.24), h * rnd(0.28));
+        nCtx.bezierCurveTo(w * rnd(0.14), h * rnd(0.30), w * rnd(0.20), h * rnd(0.42), 0, h * rnd(0.46));
+        nCtx.closePath();
+        nCtx.fill();
+
+        // Layer 2 (Accent warping fold — hugging closer to corner edges)
+        nCtx.fillStyle = colorAccent;
+        nCtx.beginPath();
+        nCtx.moveTo(0, 0);
+        nCtx.lineTo(w * rnd(0.22, 0.025), 0);
+        nCtx.bezierCurveTo(w * rnd(0.17, 0.025), h * rnd(0.12, 0.025), w * rnd(0.11, 0.025), h * rnd(0.10, 0.025), w * rnd(0.12, 0.025), h * rnd(0.18, 0.025));
+        nCtx.bezierCurveTo(w * rnd(0.08, 0.025), h * rnd(0.24, 0.025), w * rnd(0.04, 0.02), h * rnd(0.17, 0.025), 0, h * rnd(0.24, 0.025));
+        nCtx.closePath();
+        nCtx.fill();
+
+        // =============================================================
+        // CORNER 2: TOP-RIGHT (Double-lobed cascading swell)
+        // =============================================================
+        // Layer 1 (Deep base wave)
+        nCtx.fillStyle = colorDeep;
+        nCtx.beginPath();
+        nCtx.moveTo(w * rnd(0.58), 0);
+        nCtx.lineTo(w, 0);
+        nCtx.lineTo(w, h * rnd(0.48));
+        nCtx.bezierCurveTo(w * rnd(0.84), h * rnd(0.42), w * rnd(0.90), h * rnd(0.22), w * rnd(0.74), h * rnd(0.22));
+        nCtx.bezierCurveTo(w * rnd(0.64), h * rnd(0.22), w * rnd(0.68), h * rnd(0.08), w * rnd(0.58), 0);
+        nCtx.closePath();
+        nCtx.fill();
+
+        // Layer 2 (Accent warping fold — hugging closer to corner edges)
+        nCtx.fillStyle = colorAccent;
+        nCtx.beginPath();
+        nCtx.moveTo(w * rnd(0.78, 0.025), 0);
+        nCtx.lineTo(w, 0);
+        nCtx.lineTo(w, h * rnd(0.23, 0.025));
+        nCtx.bezierCurveTo(w * rnd(0.91, 0.02), h * rnd(0.18, 0.025), w * rnd(0.86, 0.025), h * rnd(0.11, 0.025), w * rnd(0.87, 0.025), h * rnd(0.07, 0.02));
+        nCtx.bezierCurveTo(w * rnd(0.85, 0.02), h * rnd(0.03, 0.015), w * rnd(0.81, 0.02), 0, w * rnd(0.78, 0.025), 0);
+        nCtx.closePath();
+        nCtx.fill();
+
+        // =============================================================
+        // CORNER 3: BOTTOM-RIGHT (Smooth broad convex billow)
+        // =============================================================
+        // Layer 1 (Deep base wave)
+        nCtx.fillStyle = colorDeep;
+        nCtx.beginPath();
+        nCtx.moveTo(w, h * rnd(0.54));
+        nCtx.lineTo(w, h);
+        nCtx.lineTo(w * rnd(0.54), h);
+        nCtx.bezierCurveTo(w * rnd(0.64), h * rnd(0.82), w * rnd(0.72), h * rnd(0.92), w * rnd(0.80), h * rnd(0.76));
+        nCtx.bezierCurveTo(w * rnd(0.86), h * rnd(0.62), w * rnd(0.94), h * rnd(0.68), w, h * rnd(0.54));
+        nCtx.closePath();
+        nCtx.fill();
+
+        // Layer 2 (Accent warping fold — hugging closer to corner edges)
+        nCtx.fillStyle = colorAccent;
+        nCtx.beginPath();
+        nCtx.moveTo(w, h * rnd(0.77, 0.025));
+        nCtx.lineTo(w, h);
+        nCtx.lineTo(w * rnd(0.77, 0.025), h);
+        nCtx.bezierCurveTo(w * rnd(0.83, 0.025), h * rnd(0.90, 0.025), w * rnd(0.87, 0.025), h * rnd(0.82, 0.025), w * rnd(0.91, 0.025), h * rnd(0.83, 0.025));
+        nCtx.bezierCurveTo(w * rnd(0.94, 0.02), h * rnd(0.80, 0.025), w * rnd(0.97, 0.015), h * rnd(0.75, 0.025), w, h * rnd(0.77, 0.025));
+        nCtx.closePath();
+        nCtx.fill();
+
+        // =============================================================
+        // CORNER 4: BOTTOM-LEFT (Deep reaching finger / twisting inlet)
+        // =============================================================
+        // Layer 1 (Deep base wave)
+        nCtx.fillStyle = colorDeep;
+        nCtx.beginPath();
+        nCtx.moveTo(0, h * rnd(0.52));
+        nCtx.lineTo(0, h);
+        nCtx.lineTo(w * rnd(0.46), h);
+        nCtx.bezierCurveTo(w * rnd(0.38), h * rnd(0.88), w * rnd(0.32), h * rnd(0.72), w * rnd(0.20), h * rnd(0.78));
+        nCtx.bezierCurveTo(w * rnd(0.08), h * rnd(0.84), w * rnd(0.12), h * rnd(0.64), 0, h * rnd(0.52));
+        nCtx.closePath();
+        nCtx.fill();
+
+        // Layer 2 (Accent warping fold — hugging closer to corner edges)
+        nCtx.fillStyle = colorAccent;
+        nCtx.beginPath();
+        nCtx.moveTo(0, h * rnd(0.76, 0.025));
+        nCtx.lineTo(0, h);
+        nCtx.lineTo(w * rnd(0.23, 0.025), h);
+        nCtx.bezierCurveTo(w * rnd(0.17, 0.025), h * rnd(0.91, 0.025), w * rnd(0.13, 0.025), h * rnd(0.87, 0.025), w * rnd(0.08, 0.025), h * rnd(0.78, 0.025));
+        nCtx.bezierCurveTo(w * rnd(0.04, 0.02), h * rnd(0.75, 0.025), w * rnd(0.03, 0.015), h * rnd(0.72, 0.025), 0, h * rnd(0.76, 0.025));
+        nCtx.closePath();
+        nCtx.fill();
+    }
+    window.bakeNebulaCanvas = bakeNebulaCanvas;
+
+    // Draws 4-point pointy celestial diamond sparkle stars (perfect vertical/horizontal symmetry)
+    function drawDiamondStar(c, x, y, size, alpha, color) {
+        c.save();
+        c.globalAlpha = alpha;
+        c.fillStyle = color || '#ffffff';
+        const arm = size;
+        const waist = size * 0.15;
+        c.beginPath();
+        // Top tip (0, -arm) -> Right tip (arm, 0)
+        c.moveTo(x, y - arm);
+        c.quadraticCurveTo(x + waist, y - waist, x + arm, y);
+        // Right tip (arm, 0) -> Bottom tip (0, arm)
+        c.quadraticCurveTo(x + waist, y + waist, x, y + arm);
+        // Bottom tip (0, arm) -> Left tip (-arm, 0)
+        c.quadraticCurveTo(x - waist, y + waist, x - arm, y);
+        // Left tip (-arm, 0) -> Top tip (0, -arm)
+        c.quadraticCurveTo(x - waist, y - waist, x, y - arm);
+        c.closePath();
+        c.fill();
+        c.restore();
+    }
+
     // Draw game screen
     function render() {
         // Clear screen
@@ -3774,26 +4433,73 @@ async function run(mode) {
         ctx.save();
         ctx.translate(screenShake.x, screenShake.y);
 
-        // Render background starfield on background-canvas
-        bgCtx.fillStyle = getConfigValue('visual.backgroundColor', '#060610');
-        bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+        // Render combined background (base space + nebula clouds in 1 single texture)
+        if (nebulaCanvas) {
+            bgCtx.drawImage(nebulaCanvas, 0, 0);
+        } else {
+            bgCtx.fillStyle = '#000000';
+            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+        }
 
         // Draw background stars
         bgCtx.save();
-        bgCtx.translate(screenShake.x * 0.5, screenShake.y * 0.5);
+        bgCtx.translate(screenShake.x * 0.5 * currentUIScale, screenShake.y * 0.5 * currentUIScale);
         const scaleY = bgCanvas.height / 900;
         const scaleX = bgCanvas.width / 1600;
         const starScale = scaleY; // height-based scaling for stars size!
 
-        stars.forEach(star => {
-            bgCtx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
-            const pxOff = star.size > 2.0 ? (screenShake.x * -0.22) * 0.5 : (screenShake.x * -0.07) * 0.5;
-            const pyOff = star.size > 2.0 ? (screenShake.y * -0.22) * 0.5 : (screenShake.y * -0.07) * 0.5;
+        // Twinkle opacity is quantized to 16 levels and stars batched per level, so
+        // globalAlpha is set at most 16 times instead of once per star per frame
+        for (let l = 0; l < STAR_ALPHA_LEVELS; l++) starBucketCounts[l] = 0;
+        const diamondIndices = [];
+
+        for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            const distFromCenter = Math.hypot(s.x - 800, s.y - 450);
+            // Smoothly ramp alpha: zero in the core dead-zone, reaching full alpha as stars spread towards edges
+            const distMultiplier = Math.min(1.0, Math.max(0, (distFromCenter - 210) / 260));
+            const effectiveOpacity = s.isDiamond ? Math.min(0.75, s.opacity * distMultiplier) : (s.opacity * distMultiplier);
+            s.currentEffectiveOpacity = effectiveOpacity;
+
+            if (s.isDiamond) {
+                if (effectiveOpacity > 0.05) {
+                    diamondIndices.push(i);
+                }
+            } else {
+                const level = Math.min(STAR_ALPHA_LEVELS - 1, Math.max(0, (effectiveOpacity * STAR_ALPHA_LEVELS) | 0));
+                starBuckets[level][starBucketCounts[level]++] = i;
+            }
+        }
+
+        // Draw regular dot stars (quantized alpha buckets for high performance)
+        for (let l = 0; l < STAR_ALPHA_LEVELS; l++) {
+            const count = starBucketCounts[l];
+            if (!count) continue;
+            bgCtx.globalAlpha = (l + 0.5) / STAR_ALPHA_LEVELS;
+            for (let k = 0; k < count; k++) {
+                const star = stars[starBuckets[l][k]];
+                const pxOff = star.size > 2.0 ? (screenShake.x * -0.22) * 0.5 : (screenShake.x * -0.07) * 0.5;
+                const pyOff = star.size > 2.0 ? (screenShake.y * -0.22) * 0.5 : (screenShake.y * -0.07) * 0.5;
+                const renderX = star.x * scaleX + pxOff;
+                const renderY = star.y * scaleY + pyOff;
+                const renderSize = star.size * starScale;
+                bgCtx.fillStyle = star.color || '#ffffff';
+                bgCtx.fillRect(renderX - renderSize / 2, renderY - renderSize / 2, renderSize, renderSize);
+            }
+        }
+
+        // Draw 4-point diamond sparkle stars
+        for (let d = 0; d < diamondIndices.length; d++) {
+            const star = stars[diamondIndices[d]];
+            const pxOff = (screenShake.x * -0.22) * 0.5;
+            const pyOff = (screenShake.y * -0.22) * 0.5;
             const renderX = star.x * scaleX + pxOff;
             const renderY = star.y * scaleY + pyOff;
             const renderSize = star.size * starScale;
-            bgCtx.fillRect(renderX - renderSize / 2, renderY - renderSize / 2, renderSize, renderSize);
-        });
+            drawDiamondStar(bgCtx, renderX, renderY, renderSize, star.currentEffectiveOpacity, star.color);
+        }
+
+        bgCtx.globalAlpha = 1.0;
         bgCtx.restore();
 
         const planetSize = getPlanetSize();
@@ -4051,8 +4757,11 @@ async function run(mode) {
 
                 ctx.restore();
 
-                // Continuous spark particles spray at impact point
-                if (impact.local && Math.random() < 0.3) {
+                // Continuous spark particles spray at impact point (fixed rate, not per-frame)
+                box.sparkTimer = (box.sparkTimer || 0) + frameDeltaTime;
+                if (!impact.local) box.sparkTimer = 0;
+                if (impact.local && box.sparkTimer >= 0.056 / particleBudget) {
+                    box.sparkTimer = 0;
                     const pAngle = beamAngle + Math.PI + (Math.random() - 0.5) * 1.5;
                     const speed = Math.random() * 2 + 1;
                     particles.push({
@@ -4331,30 +5040,27 @@ async function run(mode) {
             }
             ctx.restore();
 
-            // 4. Back part of Accretion Disk (drawn behind event horizon, squished for 3D perspective)
+            // 4. Accretion Disk, back half (pre-rendered; drawn behind the event
+            // horizon so the sphere occludes the far side of the ring. Halo sprites
+            // bake glow + stroke, matching the original single-stroke brightness)
+            const diskSprites = getAccretionDiskSprites();
+            const diskScale = size / 75;
+            const diskHalf = diskSprites.backHalo.width / 2;
+            const diskGlowAlpha = 0.8 + Math.sin(performance.now() * 0.01) * 0.2;
+            // One swirl phase for the whole frame, as the original's single angleOffset
+            const diskSwirl = performance.now() * 0.0035;
+            const drawDiskSprite = (sprite, alpha) => {
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(sprite, -diskHalf * diskScale, -diskHalf * diskScale, diskHalf * 2 * diskScale, diskHalf * 2 * diskScale);
+            };
             ctx.save();
             ctx.rotate(tiltAngle);
-            ctx.scale(1.0, 0.32);
-
-            ctx.shadowBlur = 30 + Math.sin(performance.now() * 0.01) * 10;
-            ctx.shadowColor = 'rgba(255, 90, 0, 0.95)';
-            ctx.strokeStyle = 'rgba(255, 140, 0, 0.85)';
-            ctx.lineWidth = size * 0.28;
-            ctx.beginPath();
-            ctx.arc(0, 0, size * 1.55, 0, Math.PI * 2);
-            ctx.stroke();
-
-            // Swirling bands in the disk (back part)
-            const angleOffset = performance.now() * 0.0035;
-            const diskRays = 6;
-            for (let j = 0; j < diskRays; j++) {
-                const angle = angleOffset + (j * Math.PI * 2) / diskRays;
-                ctx.strokeStyle = j % 2 === 0 ? 'rgba(255, 215, 0, 0.75)' : 'rgba(255, 70, 0, 0.6)';
-                ctx.lineWidth = size * 0.14;
-                ctx.beginPath();
-                ctx.arc(0, 0, size * (1.35 + (j % 3) * 0.22), angle, angle + 1.4);
-                ctx.stroke();
-            }
+            // Rings are baked pre-squished, so they blit under the tilt alone; the
+            // squish only wraps the bands, whose swirl must rotate inside it.
+            drawDiskSprite(diskSprites.backHalo, diskGlowAlpha);
+            ctx.scale(1.0, DISK_SQUISH);
+            ctx.rotate(diskSwirl); // swirl phase (bands only)
+            drawDiskSprite(diskSprites.backBands, 1);
             ctx.restore();
 
             // 5. Event Horizon (black core)
@@ -4366,30 +5072,15 @@ async function run(mode) {
             ctx.fill();
             ctx.restore();
 
-            // 6. Front part of Accretion Disk (drawn over the black sphere to warp around it)
+            // 6. Accretion Disk, front half + swirling bands (pre-rendered; drawn
+            // over the sphere to warp around it. The bands rotate via draw-time
+            // swirl; the upper-arc halves stay fixed to the disk orientation)
             ctx.save();
             ctx.rotate(tiltAngle);
-            ctx.scale(1.0, 0.32);
-
-            ctx.shadowBlur = 30 + Math.sin(performance.now() * 0.01) * 10;
-            ctx.shadowColor = 'rgba(255, 90, 0, 0.95)';
-            ctx.strokeStyle = 'rgba(255, 140, 0, 0.9)';
-            ctx.lineWidth = size * 0.28;
-            ctx.beginPath();
-            // Draw from 0 to PI (front half of squished ellipse)
-            ctx.arc(0, 0, size * 1.55, 0, Math.PI);
-            ctx.stroke();
-
-            // Swirling bands (front part)
-            for (let j = 0; j < diskRays; j++) {
-                const angle = angleOffset + (j * Math.PI * 2) / diskRays;
-                // Only stroke if part of the arc is in the front
-                ctx.strokeStyle = j % 2 === 0 ? 'rgba(255, 215, 0, 0.85)' : 'rgba(255, 70, 0, 0.7)';
-                ctx.lineWidth = size * 0.14;
-                ctx.beginPath();
-                ctx.arc(0, 0, size * (1.35 + (j % 3) * 0.22), angle, angle + 1.4);
-                ctx.stroke();
-            }
+            drawDiskSprite(diskSprites.frontHalo, diskGlowAlpha);
+            ctx.scale(1.0, DISK_SQUISH);
+            ctx.rotate(diskSwirl); // swirl phase (bands only)
+            drawDiskSprite(diskSprites.frontBands, 1);
             ctx.restore();
 
             // 7. Swirling Sparks/Debris Ring (orbiting matter)
@@ -4874,34 +5565,7 @@ async function run(mode) {
                     ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
                     ctx.stroke();
                 } else {
-                    let img = null;
-                    if (p.color && p.color.startsWith('hsl(')) {
-                        const match = p.color.match(/hsl\(([^,]+),\s*([^,]+),\s*([^%)]+)%?\)/);
-                        if (match) {
-                            const h = parseFloat(match[1]);
-                            const l = parseFloat(match[3]);
-                            if (l >= 88) {
-                                img = spriteWhiteGold;
-                            } else if (l >= 82) {
-                                img = spriteBrightYellow;
-                            } else if (h >= 52) {
-                                img = spriteLightOrange;
-                            } else if (h >= 30) {
-                                img = spriteOrange;
-                            } else {
-                                img = spriteVermillionRed;
-                            }
-                        }
-                    } else if (p.color && (p.color.includes('255, 255') || p.color.includes('255, 255, 120'))) {
-                        img = spriteBrightYellow;
-                    } else {
-                        // Fallback/other fire particles: use spriteOrange unless it's a specific custom non-explosion color (e.g. comet debris)
-                        if (p.color && (p.color === '#66b2ff' || p.color === '#00f0ff' || p.color === '#ffffff')) {
-                            img = null;
-                        } else {
-                            img = spriteOrange;
-                        }
-                    }
+                    let img = p.sprite;
 
                     if (img) {
                         ctx.drawImage(img, p.x - p.size, p.y - p.size, drawSize, drawSize);
@@ -5000,11 +5664,26 @@ async function run(mode) {
     }
 
     let bgmStarted = false;
+    let bgmPendingLoad = false;
     function startBGM() {
         if (bgmStarted) return;
         soundManager.init().then(() => {
-            soundManager.play('bgm_gentle_space', true, 0.45);
-            bgmStarted = true;
+            // play() returns null when the buffer hasn't decoded yet. Latching
+            // unconditionally would leave the player with no music for the rest
+            // of the session, so only latch on an actual start and kick a
+            // (re)load so the next interaction can succeed.
+            const source = soundManager.play('bgm_gentle_space', true, 0.45);
+            if (source) {
+                bgmStarted = true;
+            } else if (!bgmPendingLoad) {
+                bgmPendingLoad = true;
+                soundManager.load('bgm_gentle_space').then(() => {
+                    bgmPendingLoad = false;
+                    if (!bgmStarted && soundManager.play('bgm_gentle_space', true, 0.45)) {
+                        bgmStarted = true;
+                    }
+                });
+            }
         });
     }
 
@@ -5050,6 +5729,17 @@ async function run(mode) {
         }
     }, { passive: false });
 
+    // Input landing on the HUD belongs to the HUD, not the planet: no weapon
+    // spawn, and (on the legacy touch path) no preventDefault, or the scrollable
+    // weapon list can't be panned.
+    function isUiInputTarget(target) {
+        if (!target || typeof target.closest !== 'function') return false;
+        return !!(target.closest('.weapon-button') || target.closest('.planet-btn') ||
+            target.closest('.options-toggle-wrapper') || target.closest('.options-hitbox') ||
+            target.closest('.options-popup-overlay') || target.closest('.weapon-bar-wrapper') ||
+            target.closest('.victory-screen') || target.closest('.loading-screen'));
+    }
+
     // Scale-aware input handler directly on gameWorld to allow clicks on black bars
     function _getPointerClientXY(e) {
         // Defensive coordinate check for mock touch profiles
@@ -5066,7 +5756,7 @@ async function run(mode) {
 
     function onPointerDown(e) {
         if (window.gamePausedForAd) return;
-        if (e.target.closest('.weapon-button') || e.target.closest('.planet-btn') || e.target.closest('.options-toggle-wrapper') || e.target.closest('.options-hitbox') || e.target.closest('.options-popup-overlay') || e.target.closest('.weapon-bar-wrapper') || e.target.closest('.victory-screen') || e.target.closest('.loading-screen')) {
+        if (isUiInputTarget(e.target)) {
             return;
         }
         if (canvas) canvas.focus();
@@ -5120,7 +5810,7 @@ async function run(mode) {
     if (!window.PointerEvent) {
         gameWorld.addEventListener('touchstart', function (e) {
             if (window.gamePausedForAd) return;
-            if (e.target.closest('.weapon-button') || e.target.closest('.planet-btn') || e.target.closest('.options-toggle-wrapper') || e.target.closest('.options-hitbox') || e.target.closest('.options-popup-overlay') || e.target.closest('.weapon-bar-wrapper') || e.target.closest('.victory-screen') || e.target.closest('.loading-screen')) return;
+            if (isUiInputTarget(e.target)) return;
             if (canvas) canvas.focus();
             startBGM();
             if (!gameplayStarted) {
@@ -5146,6 +5836,9 @@ async function run(mode) {
         }, { passive: false });
         gameWorld.addEventListener('touchmove', function (e) {
             if (window.gamePausedForAd) return;
+            // #2B — do not swallow the move over scrollable HUD overlays (the
+            // weapon list lives inside #game-world and must still pan).
+            if (isUiInputTarget(e.target)) return;
             e.preventDefault();
             var touch = (e.touches && e.touches.length > 0) ? e.touches[0] : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
             var clientX = touch.clientX !== undefined ? touch.clientX : 0;
@@ -5215,6 +5908,9 @@ async function run(mode) {
             isHolding = false;
             soundManager.stopLoop('sfx_laser_fire');
             soundManager.stopLoop('sfx_laser_hum');
+            // #3A — on mobile the tab can be killed from the background without
+            // another event, so persist any in-flight save before suspending.
+            if (window.flushSaveStateSync) window.flushSaveStateSync();
             if (soundManager && soundManager.context) {
                 soundManager.context.suspend().catch(() => { });
             }
@@ -5227,16 +5923,14 @@ async function run(mode) {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
-    window.addEventListener('beforeunload', () => {
+    const handleLifecycleTeardown = () => {
+        if (window.flushSaveStateSync) window.flushSaveStateSync();
         if (soundManager && soundManager.context) {
             soundManager.context.suspend().catch(() => { });
         }
-    });
-    window.addEventListener('pagehide', () => {
-        if (soundManager && soundManager.context) {
-            soundManager.context.suspend().catch(() => { });
-        }
-    });
+    };
+    window.addEventListener('beforeunload', handleLifecycleTeardown);
+    window.addEventListener('pagehide', handleLifecycleTeardown);
 
     // Weapon selections panel
     document.querySelectorAll('.weapon-button').forEach(button => {
@@ -5762,7 +6456,7 @@ async function run(mode) {
             const names = planetNames[currentLanguage] || planetNames['en'];
             titleEl.textContent = `${t.annihilate} ${names[currentPlanet] || currentPlanet.toUpperCase()}`;
         }
-        document.title = titleEl.textContent;
+        document.title = 'ANNIHILATE EARTH';
     }
 
     // Options popup trigger
@@ -6197,6 +6891,7 @@ async function run(mode) {
         if (deltaTime > 0.1) {
             deltaTime = 0.1;
         }
+        frameDeltaTime = deltaTime;
 
         // Guard a single frame's work so one bad frame reports the error but
         // does not break the requestAnimationFrame chain (which would freeze
