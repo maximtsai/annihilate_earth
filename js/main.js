@@ -844,7 +844,7 @@ async function run(mode) {
                             setTimeout(() => btn.classList.remove('weapon-ready-glow'), 600);
                         }
                         if (getInitCd()) {
-                            showUnlockNotification(getUnlockText(id));
+                            if (gameMode === 'gameplay') showUnlockNotification(getUnlockText(id));
                             setInitCd(false);
                         }
                     }
@@ -871,7 +871,9 @@ async function run(mode) {
             }
         }
 
-        if (!victoryTriggered) {
+        if (gameMode === 'builder') updatePlanetBuilder();
+
+        if (!victoryTriggered && gameMode === 'gameplay') {
             planetTimeSpent += deltaTime;
         }
 
@@ -1015,7 +1017,7 @@ async function run(mode) {
                         setTimeout(() => gammaBtn.classList.remove('weapon-ready-glow'), 600);
                     }
                     if (isInitialGammaCooldown) {
-                        showUnlockNotification(getUnlockText('gamma'));
+                        if (gameMode === 'gameplay') showUnlockNotification(getUnlockText('gamma'));
                         isInitialGammaCooldown = false;
                     }
                 }
@@ -1048,7 +1050,7 @@ async function run(mode) {
                         setTimeout(() => laserBtn.classList.remove('weapon-ready-glow'), 600);
                     }
                     if (isInitialLaserCooldown) {
-                        showUnlockNotification(getUnlockText('laser'));
+                        if (gameMode === 'gameplay') showUnlockNotification(getUnlockText('laser'));
                         isInitialLaserCooldown = false;
                     }
                 }
@@ -1257,7 +1259,7 @@ async function run(mode) {
             }
 
             // ── Switch-weapon tooltip logic ──
-            if (_switchTooltip.el && !_switchTooltip.dismissed && !victoryTriggered) {
+            if (_switchTooltip.el && !_switchTooltip.dismissed && !victoryTriggered && gameMode === 'gameplay') {
                 const marsUnlocked = unlockedPlanets.includes('mars');
                 const isMissileSelected = selectedWeapon === 'missile';
                 const nukeAmmoFull = (typeof weaponAmmo !== 'undefined' && weaponAmmo.nuke >= 18);
@@ -2209,6 +2211,7 @@ async function run(mode) {
             if (currentPlanet === 'neptune') spinMultiplier = 0.60;
             else if (currentPlanet === 'jupiter') spinMultiplier = 0.40;
             else if (currentPlanet === 'sun') spinMultiplier = 0.25;
+            else if (currentPlanet === 'custom') spinMultiplier = customPlanetRotationSpeed;
 
             const spinSpeed = getConfigValue('planet.rotationSpeed', 0.008) * 0.7225 * spinMultiplier;
             if (stuckCount > 0 || fistStuckCount > 0) {
@@ -3015,7 +3018,7 @@ async function run(mode) {
             }
 
             // Update HUD Progress indicators
-            const massPercentage = ((currentPixelCount / initialPixelCount) * 100).toFixed(1);
+            const massPercentage = (initialPixelCount > 0 ? (currentPixelCount / initialPixelCount) * 100 : 100).toFixed(1);
             if (_dom.massText) _dom.massText.textContent = `${massPercentage}%`;
             if (_dom.massBar) _dom.massBar.style.width = `${massPercentage}%`;
 
@@ -4539,7 +4542,7 @@ async function run(mode) {
             let coreImg = null;
             if (currentPlanet === 'sun') {
                 coreImg = sunCoreGlow;
-            } else if (currentPlanet !== 'neutron_star') {
+            } else if (getCoreRadius(planetSize) > 0) {
                 coreImg = magmaCoreGlow;
             }
 
@@ -5141,7 +5144,9 @@ async function run(mode) {
         */
 
         // Draw Glowing Spawn Indicator Triangle (hollow, pointing inward, offset further back)
-        if (showPointer && !victoryTriggered && mode === 'play') {
+        if (gameMode === 'builder') drawPlanetBuilderGuides(ctx);
+
+        if (showPointer && !victoryTriggered && mode === 'play' && gameMode === 'gameplay') {
             const angle = Math.atan2(pointerY - CENTER_Y, pointerX - CENTER_X);
             const spawnRadius = getConfigValue('gameplay.spawnDistance', 300);
             // Shift the indicator 35px further back from the actual weapon spawn orbit (which is spawnRadius + 10)
@@ -5710,7 +5715,7 @@ async function run(mode) {
     window.addEventListener('wheel', (e) => {
         e.preventDefault();
         if (window.gamePausedForAd) return;
-        if (typeof mode !== 'undefined' && mode === 'play' && typeof victoryTriggered !== 'undefined' && !victoryTriggered) {
+        if (typeof mode !== 'undefined' && mode === 'play' && typeof victoryTriggered !== 'undefined' && !victoryTriggered && gameMode === 'gameplay') {
             const buttons = Array.from(document.querySelectorAll('.weapon-button'));
             if (buttons.length > 0) {
                 const currentIndex = buttons.findIndex(btn => btn.classList.contains('selected'));
@@ -5737,7 +5742,8 @@ async function run(mode) {
         return !!(target.closest('.weapon-button') || target.closest('.planet-btn') ||
             target.closest('.options-toggle-wrapper') || target.closest('.options-hitbox') ||
             target.closest('.options-popup-overlay') || target.closest('.weapon-bar-wrapper') ||
-            target.closest('.victory-screen') || target.closest('.loading-screen'));
+            target.closest('.victory-screen') || target.closest('.loading-screen') ||
+            target.closest('.level-select-toggle-wrapper') || target.closest('.builder-bar'));
     }
 
     // Scale-aware input handler directly on gameWorld to allow clicks on black bars
@@ -5754,11 +5760,22 @@ async function run(mode) {
         return { x: e.clientX || 0, y: e.clientY || 0 };
     }
 
+    // The pointer that is currently firing (or drawing). Other fingers are
+    // ignored until it lifts, so a second touch can't fire or stop held fire.
+    let activePointerId = null;
+    function isOtherPointer(e) {
+        return activePointerId !== null && e.pointerId !== activePointerId;
+    }
+
     function onPointerDown(e) {
         if (window.gamePausedForAd) return;
+        // A primary pointer is the first finger down, so any earlier one is gone
+        // even if its release was never reported.
+        if (isOtherPointer(e) && !e.isPrimary) return;
         if (isUiInputTarget(e.target)) {
             return;
         }
+        activePointerId = e.pointerId;
         if (canvas) canvas.focus();
         startBGM();
         if (!gameplayStarted) {
@@ -5777,6 +5794,11 @@ async function run(mode) {
         pointerY = y;
         showPointer = true;
 
+        if (gameMode === 'builder') {
+            handlePlanetBuilderInput('down', x, y);
+            return;
+        }
+
         if (window.ShootingStarManager && window.ShootingStarManager.checkClick(x, y)) return;
 
         if (mode === 'play') {
@@ -5788,6 +5810,7 @@ async function run(mode) {
 
     function onPointerMove(e) {
         if (window.gamePausedForAd) return;
+        if (isOtherPointer(e)) return;
         var pos = _getPointerClientXY(e);
         var rect = canvas.getBoundingClientRect();
         var scaleX = rect.width / SCREEN_W;
@@ -5795,9 +5818,11 @@ async function run(mode) {
         pointerX = (pos.x - rect.left) / scaleX;
         pointerY = (pos.y - rect.top) / scaleY;
         showPointer = true;
+        if (gameMode === 'builder') handlePlanetBuilderInput('move', pointerX, pointerY);
     }
 
-    function onPointerLeave() {
+    function onPointerLeave(e) {
+        if (isOtherPointer(e)) return;
         showPointer = false;
     }
 
@@ -5876,8 +5901,14 @@ async function run(mode) {
         }
     }
 
-    function onPointerUp() {
+    function onPointerUp(e) {
+        if (isOtherPointer(e)) return;
+        activePointerId = null;
         if (window.gamePausedForAd) return;
+        if (gameMode === 'builder') {
+            handlePlanetBuilderInput('up');
+            return;
+        }
         isHolding = false;
         soundManager.stopLoop('sfx_laser_fire');
         soundManager.stopLoop('sfx_laser_hum');
@@ -5906,6 +5937,8 @@ async function run(mode) {
     function handleVisibilityChange() {
         if (document.hidden || !document.hasFocus()) {
             isHolding = false;
+            activePointerId = null;
+            if (gameMode === 'builder') handlePlanetBuilderInput('up');
             soundManager.stopLoop('sfx_laser_fire');
             soundManager.stopLoop('sfx_laser_hum');
             // #3A — on mobile the tab can be killed from the background without
@@ -6106,6 +6139,34 @@ async function run(mode) {
         }
     }
 
+    function isTypingTarget(el) {
+        return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'));
+    }
+
+    // Escape closes the top-most popup, or opens the options when none is open
+    function handleEscapeKey() {
+        const popups = [
+            ['clear-confirm-popup-overlay', 'clear-confirm-no'],
+            ['delete-confirm-popup-overlay', 'delete-confirm-no'],
+            ['name-popup-overlay', 'name-popup-cancel'],
+            ['confirm-popup-overlay', 'confirm-reset-no'],
+            ['ad-spin-popup-overlay', 'ad-spin-close'],
+            ['level-select-popup-overlay', 'level-select-close-btn'],
+            ['options-popup-overlay', 'options-close-btn']
+        ];
+        for (const [overlayId, closeId] of popups) {
+            const overlay = document.getElementById(overlayId);
+            if (overlay && getComputedStyle(overlay).display !== 'none') {
+                const closeBtn = document.getElementById(closeId);
+                if (closeBtn) closeBtn.click();
+                return;
+            }
+        }
+        if (gameMode === 'builder' || victoryTriggered) return;
+        const openBtn = document.getElementById('options-btn');
+        if (openBtn) openBtn.click();
+    }
+
     // Keyboard shortcut hooks
     window.addEventListener('keydown', (e) => {
         // Prevent default scrolling behavior on PageUp and PageDown (others are handled downstream)
@@ -6115,19 +6176,21 @@ async function run(mode) {
 
         if (window.gamePausedForAd) return;
 
+        // Leave typing in text fields alone
+        const typing = isTypingTarget(document.activeElement);
+
+        if (e.key === 'Escape') {
+            handleEscapeKey();
+            return;
+        }
+        if (typing || gameMode === 'builder') return;
+
         // Toggle UI / Photo Mode
         if (e.key === 'h' || e.key === 'H') {
             toggleUI();
             return;
         }
 
-        if (e.key === 'Escape') {
-            const optionsOverlay = document.getElementById('options-overlay');
-            if (optionsOverlay && optionsOverlay.classList.contains('show')) {
-                const closeBtn = document.getElementById('options-close-button');
-                if (closeBtn) closeBtn.click();
-            }
-        }
         if (mode === 'play') {
             // Handle restart shortcut on victory screen
             if (e.key === 'r' || e.key === 'R') {
@@ -6162,14 +6225,19 @@ async function run(mode) {
                 }
             } else if (e.key === ' ' || e.code === 'Space') {
                 e.preventDefault();
-                isHolding = true;
-                spawnWeapon(pointerX, pointerY);
+                // Keyboards auto-repeat keydown while a key is held; only the
+                // first press fires, then the hold logic takes over as for a click.
+                if (!e.repeat && !isHolding && !victoryTriggered) {
+                    isHolding = true;
+                    missileLaunchTimer = 0;
+                    spawnWeapon(pointerX, pointerY);
+                }
             }
         }
     });
 
     window.addEventListener('keyup', (e) => {
-        if (window.gamePausedForAd) return;
+        if (window.gamePausedForAd || gameMode === 'builder') return;
         if (e.key === ' ' || e.code === 'Space') {
             isHolding = false;
             soundManager.stopLoop('sfx_laser_fire');
@@ -6177,6 +6245,33 @@ async function run(mode) {
             handleLightningRelease();
         }
     });
+
+    // Level select popup
+    const levelSelectOverlay = document.getElementById('level-select-popup-overlay');
+    function closeLevelSelect() {
+        levelSelectOverlay.classList.remove('show');
+    }
+    document.getElementById('level-select-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundManager.play('sfx_ui_switch');
+        refreshCustomPlanetsList();
+        levelSelectOverlay.classList.add('show');
+    });
+    document.getElementById('level-select-close-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundManager.play('sfx_ui_switch');
+        closeLevelSelect();
+    });
+    levelSelectOverlay.addEventListener('click', (e) => {
+        if (e.target === levelSelectOverlay) closeLevelSelect();
+    });
+    // The window wheel handler blocks scrolling (and switches weapons), so
+    // scroll the custom planet list by hand while the popup is open.
+    levelSelectOverlay.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        document.getElementById('custom-planets-list').scrollTop += e.deltaY * 0.5;
+    }, { passive: false });
 
     // Planet selector trigger
     document.querySelectorAll('.planet-btn').forEach(btn => {
@@ -6189,6 +6284,7 @@ async function run(mode) {
                     try { soundManager.play('sfx_ui_switch', false, 1.0, -800); } catch (sfxErr) { }
                     return;
                 }
+                closeLevelSelect();
                 if (nextPlanet === currentPlanet || isPlanetSwitching) return;
 
                 const isProgression = window.isNextPlanetProgression;
@@ -6261,6 +6357,10 @@ async function run(mode) {
         }
 
         const proceedRestart = () => {
+            if (currentPlanet === 'custom') {
+                replayCustomPlanet();
+                return;
+            }
             const next = getNextPlanet(currentPlanet);
             const nextBtn = document.getElementById(`btn-planet-${next}`);
             window.isNextPlanetProgression = true;
@@ -6341,6 +6441,14 @@ async function run(mode) {
         if (optVibration) optVibration.textContent = '📳 ' + (t.vibration || 'VIBRATION');
 
         if (optReset) optReset.textContent = '⚠️ ' + (t.resetProgress || 'RESET PROGRESS') + ' ⚠️';
+
+        // Level select and planet builder labels
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            el.textContent = getTranslation(el.dataset.i18n);
+        });
+        document.querySelectorAll('[data-i18n-title]').forEach(el => {
+            el.title = getTranslation(el.dataset.i18nTitle);
+        });
 
         // Reset Confirmation Popup translations
         const confirmTitle = document.querySelector('#confirm-popup-overlay .options-popup-title');
@@ -6440,7 +6548,9 @@ async function run(mode) {
         const titleEl = document.querySelector('.game-title');
         if (!titleEl) return;
         const t = translations[currentLanguage] || translations['en'];
-        if (currentPlanet === 'sun') {
+        if (currentPlanet === 'custom') {
+            titleEl.textContent = `${t.annihilate} ${getCustomPlanetName()}`;
+        } else if (currentPlanet === 'sun') {
             titleEl.textContent = `${t.annihilateThe} ${currentLanguage === 'en' ? 'SUN' : (currentLanguage === 'ja' ? '太陽' : currentLanguage === 'zh-CN' ? '太阳' : currentLanguage === 'zh-TW' ? '太陽' : currentLanguage === 'es' ? 'EL SOL' : currentLanguage === 'fr' ? 'LE SOLEIL' : currentLanguage === 'ru' ? 'СОЛНЦЕ' : currentLanguage === 'ar' ? 'الشمس' : 'SUN')}`;
         } else {
             const planetNames = {
@@ -6745,8 +6855,16 @@ async function run(mode) {
         }
     }
 
+    setupPlanetBuilder({
+        updateGameTitle,
+        getTranslation,
+        closeLevelSelect,
+        showGameplayUi: () => beginGameplay()
+    });
+
     // Setup scene
     updatePlanetButtons();
+    applyLanguage();
 
     // Load saved planet unlocks
     loadUnlockedPlanets().then(async () => {
@@ -6844,7 +6962,7 @@ async function run(mode) {
     // Hide UI elements initially
     const weaponBarWrapper = document.querySelector('.weapon-bar-wrapper');
     const hudHeaderWrapper = document.querySelector('.hud-header-wrapper');
-    const planetSelector = document.querySelector('.planet-selector');
+    const planetSelector = document.querySelector('.level-select-toggle-wrapper');
 
     if (weaponBarWrapper) weaponBarWrapper.style.opacity = '0';
     if (hudHeaderWrapper) hudHeaderWrapper.style.opacity = '0';

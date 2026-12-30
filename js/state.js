@@ -131,6 +131,7 @@ let totalCratersMade = 0; // (User feature 4: Stats tracking)
 let planetTimeSpent = 0;
 let bestTimes = {};
 let gameplayStarted = false;
+let gameMode = 'gameplay'; // 'gameplay' | 'builder' (planet builder open)
 let planetRotation = 0;
 let planetScale = 1.0;
 let isPlanetSwitching = false;
@@ -528,7 +529,13 @@ function refreshWeaponLocks() {
     updateWeaponOrderOnUnlock();
 }
 
+// Planet builder: properties of the custom planet being edited or played
+let customPlanetSize = 240;
+let customPlanetHasCore = true;
+let customPlanetRotationSpeed = 1.0;
+
 function getPlanetSize() {
+    if (currentPlanet === 'custom') return customPlanetSize;
     if (currentPlanet === 'earth') return 240;
     if (currentPlanet === 'neutron_star') return 188;
     if (currentPlanet === 'mars') return 201;
@@ -539,6 +546,7 @@ function getPlanetSize() {
 }
 
 function getCoreRadius(planetSize, planetName = currentPlanet) {
+    if (planetName === 'custom' && !customPlanetHasCore) return 0;
     if (planetName === 'neutron_star') return 0;
     return 25 + 0.4 * (planetSize / 2);
 }

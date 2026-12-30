@@ -48,9 +48,33 @@ function generateStars() {
     }
 }
 
+// Terrain is painted over several frames. Each call takes a new token so a job
+// that is still running stops instead of painting over the newer planet.
+let planetGenToken = 0;
+
+// Custom planets are already on the hidden canvas (drawn or loaded by the
+// builder), so they only need a blank sphere when empty, and their pixels counted.
+function initializeCustomPlanet() {
+    const w = hiddenCanvas.width, h = hiddenCanvas.height;
+    const data32 = new Uint32Array(hiddenCtx.getImageData(0, 0, w, h).data.buffer);
+    if (!data32.some(px => px !== 0)) {
+        hiddenCtx.beginPath();
+        hiddenCtx.fillStyle = '#f5f3ee';
+        hiddenCtx.arc(w / 2, h / 2, getPlanetSize() / 2, 0, Math.PI * 2);
+        hiddenCtx.fill();
+    }
+    sharedPlanetData = null;
+    calculateCenterOfMass();
+    initialPixelCount = currentPixelCount;
+    initialCorePixelCount = currentCorePixelCount;
+}
+
 // Generate realistic procedural Earth textures
 function initializePlanet() {
-    hiddenCtx.clearRect(0, 0, hiddenCanvas.width, hiddenCanvas.height);
+    const genToken = ++planetGenToken;
+    if (currentPlanet !== 'custom') {
+        hiddenCtx.clearRect(0, 0, hiddenCanvas.width, hiddenCanvas.height);
+    }
 
     const d = getPlanetSize();
     const radius = d / 2;
@@ -116,11 +140,20 @@ function initializePlanet() {
         }
     }
 
+    if (currentPlanet === 'custom') {
+        initializeCustomPlanet();
+        return Promise.resolve();
+    }
+
     const ROWS_PER_CHUNK = 40;
     let chunkStartY = 0;
 
     return new Promise((resolve) => {
         function processChunk() {
+            if (genToken !== planetGenToken) {
+                resolve();
+                return;
+            }
             const chunkEndY = Math.min(chunkStartY + ROWS_PER_CHUNK, canvasHeight);
 
             for (let y = chunkStartY; y < chunkEndY; y++) {
@@ -477,7 +510,8 @@ function collapseTerrain(startAngle = 0, endAngle = Math.PI * 2) {
     const cx = PLANET_CANVAS_SIZE / 2;
     const cy = PLANET_CANVAS_SIZE / 2;
     const d = getPlanetSize();
-    const maxRadius = d / 2 + 30;
+    // Custom planets don't have to be round, so reach the canvas corners
+    const maxRadius = currentPlanet === 'custom' ? PLANET_CANVAS_SIZE * 0.71 : d / 2 + 30;
 
     const srcData = getSharedPlanetData();
     const destData = hiddenCtx.createImageData(PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
@@ -1411,6 +1445,7 @@ function createExplosionRaw(localX, localY, radius, weaponType) {
 
 // Trigger Victory splash
 function triggerVictory() {
+    if (gameMode === 'builder') return;
     const previousBest = bestTimes[currentPlanet];
     victoryTriggered = true;
     soundManager.play('sfx_victory');
@@ -1492,14 +1527,17 @@ function triggerVictory() {
             }
         }
 
-        if (previousBest === undefined || planetTimeSpent < previousBest) {
+        if (currentPlanet !== 'custom' && (previousBest === undefined || planetTimeSpent < previousBest)) {
             bestTimes[currentPlanet] = planetTimeSpent;
             saveBestTimes();
         }
 
         if (vicTitle && vicSubtitle) {
             const t = translations[currentLanguage] || translations['en'];
-            if (currentPlanet === 'mars') {
+            if (currentPlanet === 'custom') {
+                vicTitle.textContent = (t.planetAnnihilated || '{name} ANNIHILATED').replace('{name}', getCustomPlanetName);
+                vicSubtitle.textContent = '';
+            } else if (currentPlanet === 'mars') {
                 vicTitle.textContent = t.marsAnnihilated;
                 vicSubtitle.textContent = t.marsSubtitle;
             } else if (currentPlanet === 'neptune') {
@@ -1552,7 +1590,12 @@ function triggerVictory() {
 
         // Setup the Victory Spinner
         const container = document.getElementById('victory-spinner-container');
-        if (container) {
+        if (container && currentPlanet === 'custom') {
+            // Custom planets are just for fun: no weapon spin, so they can't
+            // be used to farm unlocks.
+            container.innerHTML = '';
+            if (restartBtn) restartBtn.style.display = 'block';
+        } else if (container) {
             const allLockedWeapons = ALL_LOCKED_WEAPONS;
             const hasLocked = allLockedWeapons.some(wid => !unlockedWeapons.includes(wid));
 
@@ -1698,9 +1741,13 @@ function updatePlanetButtons() {
                 else if (planet === 'neptune') iconSpan.textContent = '🔵';
                 else if (planet === 'jupiter') iconSpan.textContent = '🪐';
                 else if (planet === 'sun') iconSpan.textContent = '☀️';
+                else if (planet === 'neutron_star') iconSpan.textContent = '⭐';
             }
+            btn.hidden = false;
         } else {
             btn.classList.add('locked');
+            // The neutron star stays a surprise until the sun is destroyed
+            btn.hidden = (planet === 'neutron_star');
             const prevPlanet = PLANET_ORDER[index - 1];
             const tLock = translations[currentLanguage] || translations['en'];
             const prevName = (tLock.planets[prevPlanet] || prevPlanet).toUpperCase();
@@ -1718,6 +1765,9 @@ function updatePlanetButtons() {
 
 // Reset Game values
 function resetGame(keepCooldowns = false, isPlanetSwitch = false) {
+    // The builder lifts the planet to make room for its toolbar
+    CENTER_Y = 450 + PLANET_OFFSET_Y - (gameMode === 'builder' ? 100 : 0);
+
     if (typeof weaponAmmo !== 'undefined') {
         weaponAmmo.nuke = 18;
         weaponAmmo.bowling = 15;
@@ -1928,7 +1978,7 @@ function resetGame(keepCooldowns = false, isPlanetSwitch = false) {
     if (typeof bakeNebulaCanvas === 'function' && typeof bgCanvas !== 'undefined' && bgCanvas) {
         bakeNebulaCanvas(bgCanvas.width, bgCanvas.height);
     }
-    if (window.PlatformBridge && gameplayStarted && !isPlanetSwitch) {
+    if (window.PlatformBridge && gameplayStarted && !isPlanetSwitch && gameMode !== 'builder') {
         window.PlatformBridge.gameplayStart();
     }
     if (window.ShootingStarManager) {

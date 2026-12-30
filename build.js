@@ -18,6 +18,7 @@ const JS_FILES = [
     path.join(__dirname, 'js', 'mystery-box.js'),
     path.join(__dirname, 'js', 'drill.js'),
     path.join(__dirname, 'js', 'intro.js'),
+    path.join(__dirname, 'js', 'builder.js'),
     path.join(__dirname, 'js', 'main.js')
 ];
 

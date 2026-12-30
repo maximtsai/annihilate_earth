@@ -83,6 +83,14 @@
                         </svg>
                     </button>
                 </div>
+                <div class="level-select-toggle-wrapper">
+                    <button class="options-toggle" id="level-select-btn" title="Level select" data-i18n-title="levelSelect">
+                        <svg viewBox="0 0 24 24">
+                            <path
+                                d="M12 5.5a6.5 6.5 0 0 0-6.4 7.7C3.300 15 2 16.700 2.500 17.700c.7 1.300 4.700.6 9.300-1.700l.8-.4c4.700-2.500 8-5.900 7.300-7.300-.5-.9-2.300-.9-4.700-.2A6.500 6.500 0 0 0 12 5.500zM4.300 16.700c.1-.4.7-1.200 1.900-2.200.2.4.4.8.7 1.200-1.400.6-2.300.9-2.600 1zm13.300-6.500c1.200-.3 2-.4 2.300-.3-.4.7-1.200 1.500-2.300 2.400.1-.7.1-1.400 0-2.100zM9.500 17.900a6.500 6.500 0 0 0 8.900-4.700c-1.500 1.200-3.300 2.300-5.200 3.300-1.300.6-2.500 1.100-3.700 1.400z" />
+                        </svg>
+                    </button>
+                </div>
                 <div class="hud-top-group">
                     <div class="hud-header-wrapper">
                         <div class="hud-header">
@@ -105,24 +113,6 @@
                         </div>
                     </div>
 
-                    <!-- Planet selector outside/separate -->
-                    <div class="planet-selector">
-                        <button class="planet-btn selected" data-planet="earth" id="btn-planet-earth">
-                            <span class="planet-btn-icon">🌍</span> Earth
-                        </button>
-                        <button class="planet-btn" data-planet="mars" id="btn-planet-mars">
-                            <span class="planet-btn-icon">🔴</span> Mars
-                        </button>
-                        <button class="planet-btn" data-planet="neptune" id="btn-planet-neptune">
-                            <span class="planet-btn-icon">🔵</span> Neptune
-                        </button>
-                        <button class="planet-btn" data-planet="jupiter" id="btn-planet-jupiter">
-                            <span class="planet-btn-icon">🪐</span> Jupiter
-                        </button>
-                        <button class="planet-btn" data-planet="sun" id="btn-planet-sun">
-                            <span class="planet-btn-icon">☀️</span> Sun
-                        </button>
-                    </div>
                 </div>
 
                 <div id="weapon-unlock-notification">
@@ -392,6 +382,115 @@
                     </div>
                 </div>
 
+                <div class="options-popup-overlay" id="level-select-popup-overlay">
+                    <div class="options-popup level-select-popup">
+                        <div class="options-popup-title" data-i18n="levelSelect">LEVEL SELECT</div>
+                        <button class="options-popup-close" id="level-select-close-btn">✕</button>
+                        <div class="level-select-grid">
+                            <button class="planet-btn selected" data-planet="earth" id="btn-planet-earth">
+                                <span class="planet-btn-icon">🌍</span> Earth
+                            </button>
+                            <button class="planet-btn" data-planet="mars" id="btn-planet-mars">
+                                <span class="planet-btn-icon">🔴</span> Mars
+                            </button>
+                            <button class="planet-btn" data-planet="neptune" id="btn-planet-neptune">
+                                <span class="planet-btn-icon">🔵</span> Neptune
+                            </button>
+                            <button class="planet-btn" data-planet="jupiter" id="btn-planet-jupiter">
+                                <span class="planet-btn-icon">🪐</span> Jupiter
+                            </button>
+                            <button class="planet-btn" data-planet="sun" id="btn-planet-sun">
+                                <span class="planet-btn-icon">☀️</span> Sun
+                            </button>
+                            <button class="planet-btn" data-planet="neutron_star" id="btn-planet-neutron_star" hidden>
+                                <span class="planet-btn-icon">⭐</span> Neutron Star
+                            </button>
+                        </div>
+                        <div class="custom-planets-title" data-i18n="customPlanets">CUSTOM PLANETS</div>
+                        <div class="custom-planets-list" id="custom-planets-list"></div>
+                        <button class="open-builder-btn" id="open-builder-btn">🖌️ <span
+                                data-i18n="planetBuilder">PLANET BUILDER</span></button>
+                    </div>
+                </div>
+
+                <div class="options-popup-overlay popup-on-top" id="name-popup-overlay">
+                    <div class="options-popup">
+                        <div class="options-popup-title" data-i18n="savePlanet">SAVE PLANET</div>
+                        <label class="options-label" for="planet-name-input" data-i18n="enterPlanetName">PLANET NAME</label>
+                        <input type="text" id="planet-name-input" maxlength="15" autocomplete="off" spellcheck="false">
+                        <div class="popup-buttons">
+                            <button id="name-popup-save" class="builder-save-button" data-i18n="save">SAVE</button>
+                            <button id="name-popup-cancel" class="confirm-cancel-button" data-i18n="cancel">CANCEL</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="options-popup-overlay popup-on-top" id="delete-confirm-popup-overlay">
+                    <div class="options-popup danger-popup">
+                        <div class="options-popup-title" data-i18n="deletePlanetConfirm">DELETE PLANET?</div>
+                        <div class="popup-message" id="delete-confirm-message"></div>
+                        <div class="popup-buttons">
+                            <button id="delete-confirm-yes" class="options-reset-button" data-i18n="yesDelete">DELETE</button>
+                            <button id="delete-confirm-no" class="confirm-cancel-button" data-i18n="cancel">CANCEL</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="options-popup-overlay popup-on-top" id="clear-confirm-popup-overlay">
+                    <div class="options-popup danger-popup">
+                        <div class="options-popup-title" data-i18n="clearPlanetConfirm">RESET PLANET?</div>
+                        <div class="popup-message" data-i18n="clearPlanetWarnMessage">ARE YOU SURE YOU WANT TO CLEAR ALL DRAWINGS ON THE PLANET?</div>
+                        <div class="popup-buttons">
+                            <button id="clear-confirm-yes" class="options-reset-button" data-i18n="yesClear">RESET</button>
+                            <button id="clear-confirm-no" class="confirm-cancel-button" data-i18n="cancel">CANCEL</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Planet builder tools, shown in place of the weapon bar -->
+                <div class="builder-bar" id="builder-bar">
+                    <div class="builder-section">
+                        <span class="builder-label" data-i18n="tools">TOOLS</span>
+                        <div class="builder-row">
+                            <button class="builder-button selected" data-tool="brush" data-i18n-title="paintbrush">🖌️</button>
+                            <button class="builder-button" data-tool="eraser" data-i18n-title="eraser">🧽</button>
+                            <button class="builder-button" data-tool="bucket" data-i18n-title="paintBucket">🪣</button>
+                            <button class="builder-button" id="builder-clear" data-i18n-title="yesClear">🔄</button>
+                        </div>
+                    </div>
+                    <div class="builder-section">
+                        <span class="builder-label" data-i18n="brush">BRUSH</span>
+                        <div class="builder-row">
+                            <button class="builder-button" data-brush="2" aria-label="S"><i style="--dot: 5px"></i></button>
+                            <button class="builder-button selected" data-brush="8" aria-label="M"><i style="--dot: 13px"></i></button>
+                            <button class="builder-button" data-brush="24" aria-label="L"><i style="--dot: 28px"></i></button>
+                            <label class="builder-button builder-color" id="builder-color-swatch" data-i18n-title="color">🎨
+                                <input type="color" id="builder-color" value="#00d9ff">
+                            </label>
+                        </div>
+                    </div>
+                    <div class="builder-section builder-sliders">
+                        <label><span class="builder-label"><span data-i18n="size">SIZE</span> <span
+                                    id="builder-size-value">240km</span></span>
+                            <input type="range" id="builder-size" min="180" max="460" value="240" step="5"></label>
+                        <label><span class="builder-label"><span data-i18n="rotation">ROTATION</span> <span
+                                    id="builder-rotation-value">1.0x</span></span>
+                            <input type="range" id="builder-rotation" min="0" max="125" value="25" step="1"></label>
+                    </div>
+                    <div class="builder-section builder-toggles">
+                        <label><input type="checkbox" id="builder-core" checked><i></i><span class="builder-label"
+                                data-i18n="hasCore">HAS CORE</span></label>
+                        <label><input type="checkbox" id="builder-circle" checked><i></i><span class="builder-label"
+                                data-i18n="keepRound">KEEP ROUND</span></label>
+                    </div>
+                    <div class="builder-section builder-actions">
+                        <button class="builder-action" id="builder-upload" data-i18n="upload">UPLOAD</button>
+                        <button class="builder-action builder-save-button" id="builder-save" data-i18n="save">SAVE</button>
+                        <button class="builder-action builder-exit" id="builder-exit" data-i18n="exit">EXIT</button>
+                        <input type="file" id="builder-upload-input" accept="image/*" hidden>
+                    </div>
+                </div>
+
                 <!-- Switch Weapon Tooltip: shown 12s after game start if mars is locked, missile selected, nuke ammo full -->
                 <div id="switch-weapon-tooltip" aria-hidden="true">
                     <div class="tooltip-label">CLICK TO&#10;SWITCH WEAPONS</div>
@@ -450,6 +549,7 @@
     <script src="js/mystery-box.js"></script>
     <script src="js/drill.js"></script>
     <script src="js/intro.js"></script>
+    <script src="js/builder.js"></script>
     <script src="js/main.js"></script>
 </body>
 
