@@ -2,6 +2,7 @@
 let collapseRayCache = null;
 let collapseRayCacheNumRays = 0;
 let sharedSolidPixels = new Uint32Array(1024);
+let collapseDestData = null;
 // Generate space starfield background
 function generateStars() {
     stars = [];
@@ -467,31 +468,39 @@ function initializePlanet() {
 function calculateCenterOfMass() {
     const imageData = getSharedPlanetData();
     const data32 = new Uint32Array(imageData.data.buffer);
-    const len = data32.length;
+    const size = PLANET_CANVAS_SIZE;
     let sumX = 0, sumY = 0, totalPixels = 0;
     let corePixels = 0;
-    let x = 0, y = 0;
-    const cx = PLANET_CANVAS_SIZE / 2;
-    const cy = PLANET_CANVAS_SIZE / 2;
+    const cx = size / 2;
+    const cy = size / 2;
     const planetSize = getPlanetSize();
     const coreRadius = getCoreRadius(planetSize);
     const coreRadiusSq = coreRadius * coreRadius;
 
-    for (let i = 0; i < len; i++) {
-        if (data32[i] !== 0) {
-            sumX += x;
-            sumY += y;
-            totalPixels++;
-            const dx = x - cx;
-            const dy = y - cy;
-            if (dx * dx + dy * dy <= coreRadiusSq) {
-                corePixels++;
+    // Terrain can never exist farther from the canvas centre than the collapse
+    // radius (initial planet radius + slack; full canvas for custom planets), so
+    // only scan that bounding box instead of all 460x460 pixels. This runs after
+    // every explosion, including ~20 per second while the laser is held.
+    const maxRadius = currentPlanet === 'custom' ? size * 0.71 : planetSize / 2 + 30;
+    const minX = Math.max(0, Math.floor(cx - maxRadius));
+    const maxX = Math.min(size - 1, Math.ceil(cx + maxRadius));
+    const minY = Math.max(0, Math.floor(cy - maxRadius));
+    const maxY = Math.min(size - 1, Math.ceil(cy + maxRadius));
+
+    for (let y = minY; y <= maxY; y++) {
+        const rowStart = y * size;
+        const dy = y - cy;
+        const dySq = dy * dy;
+        for (let x = minX; x <= maxX; x++) {
+            if (data32[rowStart + x] !== 0) {
+                sumX += x;
+                sumY += y;
+                totalPixels++;
+                const dx = x - cx;
+                if (dx * dx + dySq <= coreRadiusSq) {
+                    corePixels++;
+                }
             }
-        }
-        x++;
-        if (x >= PLANET_CANVAS_SIZE) {
-            x = 0;
-            y++;
         }
     }
 
@@ -514,16 +523,25 @@ function collapseTerrain(startAngle = 0, endAngle = Math.PI * 2) {
     const maxRadius = currentPlanet === 'custom' ? PLANET_CANVAS_SIZE * 0.71 : d / 2 + 30;
 
     const srcData = getSharedPlanetData();
-    const destData = hiddenCtx.createImageData(PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+    // Reuse one full-canvas scratch buffer instead of allocating a fresh ~846 KB
+    // ImageData on every collapse (a held laser alone triggers ~20 per second).
+    if (!collapseDestData || collapseDestData.width !== PLANET_CANVAS_SIZE || collapseDestData.height !== PLANET_CANVAS_SIZE) {
+        collapseDestData = hiddenCtx.createImageData(PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+    }
+    const destData = collapseDestData;
 
     // Uint32Array views for 32-bit pixel manipulations (extremely fast, no object allocations)
     const srcData32 = new Uint32Array(srcData.data.buffer);
     const destData32 = new Uint32Array(destData.data.buffer);
 
-    // If this is a partial/sliced collapse, copy the original terrain first
+    // If this is a partial/sliced collapse, copy the original terrain first.
+    // A full collapse starts from a cleared buffer because every pixel is then
+    // repacked by the rays (the scratch buffer still holds the previous collapse).
     const isFullCollapse = (startAngle === 0 && endAngle === Math.PI * 2);
     if (!isFullCollapse) {
         destData32.set(srcData32);
+    } else {
+        destData32.fill(0);
     }
 
     // Dynamically scale the number of rays based on planet size and device capability
@@ -1604,33 +1622,47 @@ function triggerVictory() {
             }
 
             if (hasLocked) {
-                const isClaimed = claimedPlanetSpinners.includes(currentPlanet);
-                if (isClaimed) {
-                    const spinner = new WeaponSpinner(container, {
-                        onStop: (weaponToUnlock) => {
-                            unlockSpecificWeapon(weaponToUnlock);
-                            if (!claimedPlanetSpinners.includes(currentPlanet)) {
-                                claimedPlanetSpinners.push(currentPlanet);
-                                saveClaimedPlanetSpinners();
-                            }
-                            if (restartBtn) {
-                                restartBtn.textContent = nextPlanetLabel;
-                                restartBtn.disabled = false;
-                                restartBtn.style.opacity = '1';
-                                restartBtn.style.pointerEvents = 'auto';
-                                restartBtn.style.cursor = 'pointer';
-                                restartBtn.isSpinnerStopButton = false;
-                            }
+                const setRestartEnabled = (enabled) => {
+                    if (!restartBtn) return;
+                    restartBtn.disabled = !enabled;
+                    restartBtn.style.opacity = enabled ? '1' : '0.5';
+                    restartBtn.style.pointerEvents = enabled ? 'auto' : 'none';
+                    restartBtn.style.cursor = enabled ? 'pointer' : 'default';
+                };
+                // The main button stops the wheel, then turns back into "next planet"
+                const useRestartAsStop = () => {
+                    if (!restartBtn) return;
+                    restartBtn.textContent = (translations[currentLanguage] || translations['en']).stop || 'STOP';
+                    restartBtn.isSpinnerStopButton = true;
+                    setRestartEnabled(false);
+                };
+                const spinner = new WeaponSpinner(container, {
+                    hideStopButton: true,
+                    onRunning: () => {
+                        if (restartBtn && restartBtn.isSpinnerStopButton) setRestartEnabled(true);
+                    },
+                    onStop: (weaponToUnlock) => {
+                        unlockSpecificWeapon(weaponToUnlock);
+                        if (!claimedPlanetSpinners.includes(currentPlanet)) {
+                            claimedPlanetSpinners.push(currentPlanet);
+                            saveClaimedPlanetSpinners();
                         }
-                    });
+                        if (restartBtn) {
+                            restartBtn.textContent = nextPlanetLabel;
+                            restartBtn.isSpinnerStopButton = false;
+                            setRestartEnabled(true);
+                        }
+                    }
+                });
 
+                if (claimedPlanetSpinners.includes(currentPlanet)) {
                     // Add CLAIMED overlay over the spinner
                     container.style.position = 'relative';
                     const overlay = document.createElement('div');
                     overlay.className = 'spinner-claimed-overlay';
                     overlay.innerHTML = `
                         <div class="claimed-text">${t.claimed || 'CLAIMED'}</div>
-                        <button class="restart-button ad-spin-btn" style="width: auto; height: 50px; font-size: 16px; margin-top: 15px; padding: 0 20px; letter-spacing: 2px;">🎬 ${t.watchAdToSpin || 'WATCH AD TO SPIN'}</button>
+                        <button class="restart-button ad-spin-btn" >${uiIcon('video')} ${t.watchAdToSpin || 'WATCH AD TO SPIN'}</button>
                     `;
                     container.appendChild(overlay);
 
@@ -1646,14 +1678,7 @@ function triggerVictory() {
                         e.stopPropagation();
                         container.classList.remove('primed-pulse');
                         soundManager.play('sfx_ui_switch');
-                        if (restartBtn) {
-                            restartBtn.textContent = (translations[currentLanguage] || translations['en']).stopSpinner || 'STOP SPINNER';
-                            restartBtn.isSpinnerStopButton = true;
-                            restartBtn.disabled = true;
-                            restartBtn.style.opacity = '0.5';
-                            restartBtn.style.pointerEvents = 'none';
-                            restartBtn.style.cursor = 'default';
-                        }
+                        useRestartAsStop();
                         if (window.PlatformBridge && typeof window.PlatformBridge.showRewardedAd === 'function') {
                             window.PlatformBridge.showRewardedAd(() => {
                                 startReplaySpinner();
@@ -1668,49 +1693,7 @@ function triggerVictory() {
                         spinner.start();
                     };
                 } else {
-                    if (restartBtn) {
-                        restartBtn.textContent = (translations[currentLanguage] || translations['en']).stopSpinner || 'STOP SPINNER';
-                        restartBtn.isSpinnerStopButton = true;
-                        restartBtn.disabled = true;
-                        restartBtn.style.opacity = '0.5';
-                        restartBtn.style.pointerEvents = 'none';
-                        restartBtn.style.cursor = 'default';
-                    }
-
-                    const spinner = new WeaponSpinner(container, {
-                        onStart: () => {
-                            const checkInterval = setInterval(() => {
-                                if (spinner.isDestroyed || !spinner.isSpinning) {
-                                    clearInterval(checkInterval);
-                                    return;
-                                }
-                                if (spinner.spinPhase === 'running') {
-                                    clearInterval(checkInterval);
-                                    if (restartBtn && restartBtn.isSpinnerStopButton) {
-                                        restartBtn.disabled = false;
-                                        restartBtn.style.opacity = '1';
-                                        restartBtn.style.pointerEvents = 'auto';
-                                        restartBtn.style.cursor = 'pointer';
-                                    }
-                                }
-                            }, 50);
-                        },
-                        onStop: (weaponToUnlock) => {
-                            unlockSpecificWeapon(weaponToUnlock);
-                            if (!claimedPlanetSpinners.includes(currentPlanet)) {
-                                claimedPlanetSpinners.push(currentPlanet);
-                                saveClaimedPlanetSpinners();
-                            }
-                            if (restartBtn) {
-                                restartBtn.textContent = nextPlanetLabel;
-                                restartBtn.disabled = false;
-                                restartBtn.style.opacity = '1';
-                                restartBtn.style.pointerEvents = 'auto';
-                                restartBtn.style.cursor = 'pointer';
-                                restartBtn.isSpinnerStopButton = false;
-                            }
-                        }
-                    });
+                    useRestartAsStop();
                     spinner.start();
                 }
             } else {
@@ -1757,7 +1740,7 @@ function updatePlanetButtons() {
 
             const iconSpan = btn.querySelector('.planet-btn-icon');
             if (iconSpan) {
-                iconSpan.textContent = '🔒';
+                iconSpan.innerHTML = uiIcon('lock');
             }
         }
     });
@@ -1999,7 +1982,7 @@ function findLaserImpact(spawnX, spawnY) {
     let localHit = null;
 
     if (dist > 0) {
-        const imgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+        const imgData = getSharedPlanetData();
         const data = imgData.data;
 
         const stepSize = 2; // high precision step size in pixels

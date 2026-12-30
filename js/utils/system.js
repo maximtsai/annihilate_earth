@@ -148,6 +148,20 @@ function toggleFullscreen(enable) {
     }
 }
 
+// Line icon from the sprite at the top of index.html
+function uiIcon(name) {
+    return `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
+
+// Sets how much of a slider's track is lit. Call after changing its value in code.
+function paintSlider(slider) {
+    const percent = (slider.value - slider.min) / (slider.max - slider.min) * 100;
+    slider.style.setProperty('--filled', percent + '%');
+}
+document.addEventListener('input', (e) => {
+    if (e.target.type === 'range') paintSlider(e.target);
+});
+
 // Safe LocalStorage fallback wrapper
 const storageFallback = {};
 
@@ -239,13 +253,25 @@ const getGameState = async () => {
     }
 };
 
+// The config object is built once at load and never mutated, so repeated path
+// lookups (a fixed set of keys, hit several times every frame) are memoized.
+// The cache resets if the config object itself is ever replaced.
+const _configValueCache = new Map();
+let _configValueSource = null;
 function getConfigValue(path, defaultValue) {
     if (!window.gameConfig) return defaultValue;
+    if (_configValueSource !== window.gameConfig) {
+        _configValueCache.clear();
+        _configValueSource = window.gameConfig;
+    }
+    const cached = _configValueCache.get(path);
+    if (cached !== undefined) return cached;
     const parts = path.split('.');
     let current = window.gameConfig;
     for (const part of parts) {
         if (current[part] === undefined) return defaultValue;
         current = current[part];
     }
+    _configValueCache.set(path, current);
     return current;
 }

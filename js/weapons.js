@@ -597,7 +597,7 @@ function fireLightning(clickX, clickY, count = 0) {
     const dirX = Math.cos(targetAngle);
     const dirY = Math.sin(targetAngle);
 
-    const imgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+    const imgData = getSharedPlanetData();
     let impact = findLaserImpactWithData(spawnX, spawnY, imgData, dirX, dirY);
     if (!impact.local) {
         // Try a straight targetAngle pointing directly at center (0 randomness)

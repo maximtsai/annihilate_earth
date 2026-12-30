@@ -520,11 +520,47 @@ async function run(mode) {
     }
     window.isSolidPixel = isSolidPixel;
 
-    // Intercept hidden canvas modifications to invalidate the cache automatically
+    // Intercept hidden canvas modifications to invalidate the cache automatically.
+    // putImageData only changes the rectangle it writes, so patch just that
+    // rectangle in the cached pixel copy instead of dropping the whole buffer.
+    // Dropping it forced the next collision probe to read the full 460x460
+    // canvas back with getImageData (a ~846 KB copy plus allocation), which
+    // happened on every explosion.
     const originalPutImageData = hiddenCtx.putImageData;
-    hiddenCtx.putImageData = function (...args) {
-        sharedPlanetData = null;
-        return originalPutImageData.apply(this, args);
+    hiddenCtx.putImageData = function (imgData, dx, dy, dirtyX, dirtyY, dirtyW, dirtyH) {
+        const result = originalPutImageData.apply(this, arguments);
+        if (!sharedPlanetData || sharedPlanetData === imgData) return result;
+
+        const size = PLANET_CANVAS_SIZE;
+        const srcW = imgData.width;
+        const src32 = new Uint32Array(imgData.data.buffer);
+        const dst32 = new Uint32Array(sharedPlanetData.data.buffer);
+        // The optional dirty rectangle only selects which source pixels are
+        // written. It does not move them: source pixel (sx, sy) always lands on
+        // canvas pixel (dx + sx, dy + sy).
+        const hasDirty = dirtyX !== undefined;
+        const left = hasDirty ? Math.max(0, dirtyX) : 0;
+        const top = hasDirty ? Math.max(0, dirtyY) : 0;
+        const right = hasDirty ? Math.min(srcW, dirtyX + dirtyW) : srcW;
+        const bottom = hasDirty ? Math.min(imgData.height, dirtyY + dirtyH) : imgData.height;
+        // Clip to the canvas
+        const x0 = Math.max(0, dx + left);
+        const x1 = Math.min(size, dx + right);
+        const y0 = Math.max(0, dy + top);
+        const y1 = Math.min(size, dy + bottom);
+
+        for (let y = y0; y < y1; y++) {
+            let s = (y - dy) * srcW + (x0 - dx);
+            let d = y * size + x0;
+            for (let x = x0; x < x1; x++, s++, d++) {
+                // The canvas drops the colour of fully transparent pixels, so do
+                // the same here. Erased terrain keeps its RGB in imgData, and the
+                // mass count and collapse treat any non-zero pixel as solid.
+                const color = src32[s];
+                dst32[d] = (color >>> 24) === 0 ? 0 : color;
+            }
+        }
+        return result;
     };
 
     const originalClearRect = hiddenCtx.clearRect;
@@ -830,8 +866,9 @@ async function run(mode) {
                 if (ui) {
                     const text = _cdChildren[id].text;
                     const bar = _cdChildren[id].bar;
-                    if (text) text.textContent = getTranslation('locked');
-                    if (bar) bar.style.height = '100%';
+                    const lockedLabel = getTranslation('locked');
+                    if (text && text.textContent !== lockedLabel) text.textContent = lockedLabel;
+                    if (bar && bar.style.height !== '100%') bar.style.height = '100%';
                 }
             } else {
                 let cd = getCd();
@@ -856,16 +893,22 @@ async function run(mode) {
                         const text = _cdChildren[id].text;
                         const bar = _cdChildren[id].bar;
                         const maxCd = getInitCd() ? (id === 'blackhole' ? 240.0 : 1.25) : defaultMaxCd;
-                        if (text) text.textContent = `${Math.ceil(cd)}s`;
-                        if (bar) bar.style.height = `${Math.min(100, (cd / maxCd) * 100)}%`;
+                        if (text) {
+                            const label = `${Math.ceil(cd)}s`;
+                            if (text.textContent !== label) text.textContent = label;
+                        }
+                        if (bar) {
+                            const barHeight = `${Math.min(100, (cd / maxCd) * 100)}%`;
+                            if (bar.style.height !== barHeight) bar.style.height = barHeight;
+                        }
                     }
                 } else {
                     if (btn) btn.classList.remove('cooldown-active');
                     if (ui) {
                         const text = _cdChildren[id].text;
                         const bar = _cdChildren[id].bar;
-                        if (text) text.textContent = '';
-                        if (bar) bar.style.height = '0%';
+                        if (text && text.textContent !== '') text.textContent = '';
+                        if (bar && bar.style.height !== '0%') bar.style.height = '0%';
                     }
                 }
             }
@@ -1025,16 +1068,22 @@ async function run(mode) {
                 if (gammaUi) {
                     const text = _cdChildren.gamma.text;
                     const bar = _cdChildren.gamma.bar;
-                    if (text) text.textContent = `${Math.ceil(gammaBurstCooldown)}s`;
-                    if (bar) bar.style.height = `${Math.min(100, (gammaBurstCooldown / MAX_COOLDOWNS.gamma) * 100)}%`;
+                    if (text) {
+                        const label = `${Math.ceil(gammaBurstCooldown)}s`;
+                        if (text.textContent !== label) text.textContent = label;
+                    }
+                    if (bar) {
+                        const barHeight = `${Math.min(100, (gammaBurstCooldown / MAX_COOLDOWNS.gamma) * 100)}%`;
+                        if (bar.style.height !== barHeight) bar.style.height = barHeight;
+                    }
                 }
             } else {
                 if (gammaBtn) gammaBtn.classList.remove('cooldown-active');
                 if (gammaUi) {
                     const text = _cdChildren.gamma.text;
                     const bar = _cdChildren.gamma.bar;
-                    if (text) text.textContent = '';
-                    if (bar) bar.style.height = '0%';
+                    if (text && text.textContent !== '') text.textContent = '';
+                    if (bar && bar.style.height !== '0%') bar.style.height = '0%';
                 }
             }
 
@@ -1058,16 +1107,22 @@ async function run(mode) {
                 if (laserUi) {
                     const text = _cdChildren.laser.text;
                     const bar = _cdChildren.laser.bar;
-                    if (text) text.textContent = `${Math.ceil(laserCooldown)}s`;
-                    if (bar) bar.style.height = `${(laserCooldown / MAX_COOLDOWNS.laser) * 100}%`;
+                    if (text) {
+                        const label = `${Math.ceil(laserCooldown)}s`;
+                        if (text.textContent !== label) text.textContent = label;
+                    }
+                    if (bar) {
+                        const barHeight = `${(laserCooldown / MAX_COOLDOWNS.laser) * 100}%`;
+                        if (bar.style.height !== barHeight) bar.style.height = barHeight;
+                    }
                 }
             } else {
                 if (laserBtn) laserBtn.classList.remove('cooldown-active');
                 if (laserUi) {
                     const text = _cdChildren.laser.text;
                     const bar = _cdChildren.laser.bar;
-                    if (text) text.textContent = '';
-                    if (bar) bar.style.height = '0%';
+                    if (text && text.textContent !== '') text.textContent = '';
+                    if (bar && bar.style.height !== '0%') bar.style.height = '0%';
                 }
             }
 
@@ -1539,7 +1594,7 @@ async function run(mode) {
                         // Compute three tentacle targets curling toward the planet
                         const baseAngle = w.angle + Math.PI; // toward planet center
                         const spreadAngle = 0.4; // radians spread between tentacles
-                        const imgData = hiddenCtx.getImageData(0, 0, PLANET_CANVAS_SIZE, PLANET_CANVAS_SIZE);
+                        const imgData = getSharedPlanetData();
                         w.tentacles = [];
 
                         for (let t = -1; t <= 1; t++) {
@@ -2927,6 +2982,9 @@ async function run(mode) {
             }
 
             // Update particles using the static pool (no array splicing, no allocations)
+            // Drag only depends on dt60, so compute it once per frame, not per particle.
+            const smokeDrag = Math.pow(0.96, dt60);
+            const fireDrag = Math.pow(0.987, dt60);
             for (let i = 0; i < particles.pool.length; i++) {
                 const p = particles.pool[i];
                 if (!p.active) continue;
@@ -2936,11 +2994,9 @@ async function run(mode) {
                 p.life -= deltaTime * (1 / p.maxLife);
 
                 if (p.type === 'smoke') {
-                    const drag = Math.pow(0.96, dt60);
-                    p.vx *= drag;
-                    p.vy *= drag;
+                    p.vx *= smokeDrag;
+                    p.vy *= smokeDrag;
                 } else if (p.type === 'fire' && !p.moonExhaust) {
-                    const fireDrag = Math.pow(0.987, dt60);
                     p.vx *= fireDrag;
                     p.vy *= fireDrag;
                 }
@@ -2999,7 +3055,7 @@ async function run(mode) {
             if (uiOverlay) {
                 if (isShaking && (screenShake.x !== 0 || screenShake.y !== 0)) {
                     uiOverlay.style.transform = `translate(${screenShake.x * 0.5 * currentUIScale}px, ${screenShake.y * 0.5 * currentUIScale}px)`;
-                } else {
+                } else if (uiOverlay.style.transform) {
                     uiOverlay.style.transform = '';
                 }
             }
@@ -3019,8 +3075,9 @@ async function run(mode) {
 
             // Update HUD Progress indicators
             const massPercentage = (initialPixelCount > 0 ? (currentPixelCount / initialPixelCount) * 100 : 100).toFixed(1);
-            if (_dom.massText) _dom.massText.textContent = `${massPercentage}%`;
-            if (_dom.massBar) _dom.massBar.style.width = `${massPercentage}%`;
+            const massLabel = `${massPercentage}%`;
+            if (_dom.massText && _dom.massText.textContent !== massLabel) _dom.massText.textContent = massLabel;
+            if (_dom.massBar && _dom.massBar.style.width !== massLabel) _dom.massBar.style.width = massLabel;
 
             const statusLed = _dom.statusLed;
             if (statusLed) {
@@ -6419,28 +6476,28 @@ async function run(mode) {
         const optSound = document.getElementById('options-sound-label');
         const optMusic = document.getElementById('options-music-label');
         const optLang = document.getElementById('options-lang-label');
-        const optReset = document.getElementById('options-reset-btn');
+        const optReset = document.getElementById('options-reset-label');
         if (optTitle) optTitle.textContent = t.options;
-        if (optSound) optSound.textContent = '🔊 ' + t.soundEffects;
-        if (optMusic) optMusic.textContent = '🎵 ' + t.music;
-        if (optLang) optLang.textContent = '🌐 ' + t.language;
+        if (optSound) optSound.textContent = t.soundEffects;
+        if (optMusic) optMusic.textContent = t.music;
+        if (optLang) optLang.textContent = t.language;
 
         const optShake = document.getElementById('options-shake-label');
         const btnNone = document.getElementById('shake-btn-none');
         const btnHalf = document.getElementById('shake-btn-half');
         const btnFull = document.getElementById('shake-btn-full');
-        if (optShake) optShake.textContent = '📳 ' + (t.screenShake || 'SCREEN SHAKE');
+        if (optShake) optShake.textContent = (t.screenShake || 'SCREEN SHAKE');
         if (btnNone) btnNone.textContent = t.none || 'NONE';
         if (btnHalf) btnHalf.textContent = t.half || 'HALF';
         if (btnFull) btnFull.textContent = t.full || 'FULL';
 
         const optFullscreen = document.getElementById('fullscreen-label-text');
-        if (optFullscreen) optFullscreen.textContent = '🖥️ ' + (t.fullScreen || 'FULL SCREEN');
+        if (optFullscreen) optFullscreen.textContent = (t.fullScreen || 'FULL SCREEN');
 
         const optVibration = document.getElementById('vibration-label-text');
-        if (optVibration) optVibration.textContent = '📳 ' + (t.vibration || 'VIBRATION');
+        if (optVibration) optVibration.textContent = (t.vibration || 'VIBRATION');
 
-        if (optReset) optReset.textContent = '⚠️ ' + (t.resetProgress || 'RESET PROGRESS') + ' ⚠️';
+        if (optReset) optReset.textContent = t.resetProgress || 'RESET PROGRESS';
 
         // Level select and planet builder labels
         document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -6452,7 +6509,7 @@ async function run(mode) {
 
         // Reset Confirmation Popup translations
         const confirmTitle = document.querySelector('#confirm-popup-overlay .options-popup-title');
-        const confirmMsg = document.querySelector('#confirm-popup-overlay .confirm-message');
+        const confirmMsg = document.querySelector('#confirm-popup-overlay .popup-message');
         const confirmYes = document.getElementById('confirm-reset-yes');
         const confirmNo = document.getElementById('confirm-reset-no');
         if (confirmTitle) confirmTitle.textContent = t.resetProgressConfirm || 'RESET PROGRESS?';
@@ -6523,19 +6580,17 @@ async function run(mode) {
 
         // Ad spin popup
         const adSpinTitle = document.querySelector('#ad-spin-popup-overlay .options-popup-title');
-        const adSpinClose = document.getElementById('ad-spin-close');
         const adSpinMsg = document.getElementById('ad-spin-message');
         const adSpinNo = document.getElementById('ad-spin-no');
         const adSpinYes = document.getElementById('ad-spin-yes');
         if (adSpinTitle) adSpinTitle.textContent = t.specialSpin || 'SPECIAL SPIN!';
-        if (adSpinClose) adSpinClose.textContent = t.close || 'X';
         if (adSpinMsg) adSpinMsg.textContent = t.spinToDiscover || 'SPIN TO DISCOVER A WEAPON!';
         if (adSpinNo) adSpinNo.textContent = t.nevermind || 'NEVERMIND';
         if (adSpinYes) adSpinYes.textContent = t.watch || 'WATCH!';
 
         // New best badge
         const bestBadge = document.getElementById('new-best-badge');
-        if (bestBadge) bestBadge.innerHTML = `🏆 ${t.newBest || 'NEW BEST!'}`;
+        if (bestBadge) bestBadge.innerHTML = `${uiIcon('trophy')} ${t.newBest || 'NEW BEST!'}`;
 
         // Switch-weapon tooltip label
         _applySwitchTooltipLabel();
@@ -6568,6 +6623,8 @@ async function run(mode) {
         }
         document.title = 'ANNIHILATE EARTH';
     }
+
+    document.querySelectorAll('input[type="range"]').forEach(paintSlider);
 
     // Options popup trigger
     const optionsBtn = document.getElementById('options-btn');
@@ -6637,9 +6694,6 @@ async function run(mode) {
                 window.PlatformBridge.gameplayStop();
             }
 
-            // Clear saved progress
-            window.safeLocalStorage.removeItem('annihilate_earth_save');
-
             // Reset state variables
             unlockedPlanets = ['earth'];
             initiallyUnlockedPlanets = new Set(['earth']);
@@ -6648,6 +6702,12 @@ async function run(mode) {
             weaponOrder = ['missile', 'nuke', 'laser', 'asteroid', 'gamma', 'mysterybox', 'moon', 'blackhole', 'sword', 'kraken', 'worm', 'fist', 'bowling', 'lightning', 'star', 'comet', 'drill'];
             unlockedWeapons = ['missile', 'nuke', 'laser', 'asteroid', 'gamma', 'mysterybox', 'moon', 'blackhole'];
             initiallyUnlockedWeapons = new Set(unlockedWeapons);
+            // Overwrite each one through the save queue. Deleting the save here
+            // would let a save already in progress write the old progress back,
+            // and would also lose the player's sound and language options.
+            saveUnlockedPlanets();
+            saveBestTimes();
+            saveClaimedPlanetSpinners();
             saveWeaponOrder();
             saveUnlockedWeapons();
             unlockedTooltipShown = false;
@@ -6884,11 +6944,13 @@ async function run(mode) {
             }
             if (state.sfxVolume !== undefined) {
                 sfxSlider.value = state.sfxVolume;
+                paintSlider(sfxSlider);
                 sfxValue.textContent = state.sfxVolume + '%';
                 soundManager.setSfxVolume(state.sfxVolume / 100);
             }
             if (state.musicVolume !== undefined) {
                 musicSlider.value = state.musicVolume;
+                paintSlider(musicSlider);
                 musicValue.textContent = state.musicVolume + '%';
                 soundManager.setBgmVolume(state.musicVolume / 100);
             }

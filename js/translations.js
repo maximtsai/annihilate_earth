@@ -98,8 +98,7 @@ const translations = {
         half: 'HALF',
         full: 'FULL',
         switchWeapons: 'CLICK TO\nSWITCH WEAPONS',
-        newWeapon: 'NEW WEAPON',
-        stopSpinner: 'STOP SPINNER'
+        newWeapon: 'NEW WEAPON'
     },
     'zh-CN': {
         levelSelect: '选择关卡',
@@ -200,8 +199,7 @@ const translations = {
         half: '一半',
         full: '全',
         switchWeapons: '点击切换\n武器',
-        newWeapon: '新武器',
-        stopSpinner: '停止转盘'
+        newWeapon: '新武器'
     },
     'zh-TW': {
         levelSelect: '選擇關卡',
@@ -302,8 +300,7 @@ const translations = {
         half: '一半',
         full: '全',
         switchWeapons: '點擊切換\n武器',
-        newWeapon: '新武器',
-        stopSpinner: '停止轉盤'
+        newWeapon: '新武器'
     },
     es: {
         levelSelect: 'SELECCIONAR NIVEL',
@@ -404,8 +401,7 @@ const translations = {
         half: 'MITAD',
         full: 'COMPLETO',
         switchWeapons: 'TOCA PARA\nCAMBIAR ARMA',
-        newWeapon: 'NUEVA ARMA',
-        stopSpinner: 'DETENER RULETA'
+        newWeapon: 'NUEVA ARMA'
     },
     fr: {
         levelSelect: 'SÉLECTIONNER NIVEAU',
@@ -506,8 +502,7 @@ const translations = {
         half: 'MOITIÉ',
         full: 'PLEIN',
         switchWeapons: 'CLIQUER POUR\nCHANGER D\'ARME',
-        newWeapon: 'NOUVELLE ARME',
-        stopSpinner: 'ARRÊTER LA ROUE'
+        newWeapon: 'NOUVELLE ARME'
     },
     ru: {
         levelSelect: 'ВЫБОР УРОВНЯ',
@@ -608,8 +603,7 @@ const translations = {
         half: '50%',
         full: 'ПОЛНОЕ',
         switchWeapons: 'НАЖМИТЕ, ЧТОБЫ\nСМЕНИТЬ ОРУЖИЕ',
-        newWeapon: 'НОВОЕ ОРУЖИЕ',
-        stopSpinner: 'ОСТАНОВИТЬ КОЛЕСО'
+        newWeapon: 'НОВОЕ ОРУЖИЕ'
     },
     ja: {
         levelSelect: 'レベル選択',
@@ -710,8 +704,7 @@ const translations = {
         half: '半分',
         full: '全',
         switchWeapons: 'タップして\n武器を切替',
-        newWeapon: '新武器',
-        stopSpinner: 'ルーレットを止める'
+        newWeapon: '新武器'
     },
     ar: {
         levelSelect: 'تحديد المستوى',
@@ -812,7 +805,6 @@ const translations = {
         half: 'نصف',
         full: 'كامل',
         switchWeapons: 'اضغط للتبديل\nالسلاح',
-        newWeapon: 'سلاح جديد',
-        stopSpinner: 'أوقف العجلة'
+        newWeapon: 'سلاح جديد'
     }
 };

@@ -282,26 +282,6 @@ canvas:focus {
     text-shadow: 0 0 5px #ffffff;
 }
 
-.planet-btn.locked {
-    opacity: 0.82;
-    cursor: not-allowed;
-    border-color: rgba(255, 0, 85, 0.5);
-    color: rgba(255, 0, 85, 0.85);
-    position: relative;
-}
-
-.planet-btn.locked:hover {
-    background: rgba(255, 0, 85, 0.08);
-    border-color: rgba(255, 0, 85, 0.75);
-    color: #ff3366;
-    box-shadow: 0 0 10px rgba(255, 0, 85, 0.2);
-    transform: none;
-}
-
-.planet-btn.locked:active {
-    transform: none;
-}
-
 /* Tooltip background & box (Below the button, 198px wide, 23px font, rounded, two lines, brighter) */
 .planet-btn.locked::after {
     content: attr(data-tooltip);
@@ -310,10 +290,8 @@ canvas:focus {
     left: 50%;
     transform: translateX(-50%) scale(0.85);
     background: rgba(18, 12, 32, 0.98);
-    border: 1.5px solid #ff3377;
-    border-radius: 10px;
+    border: 1.5px solid #00d9ff;
     color: #ffffff;
-    text-shadow: 0 0 5px #ff0055;
     padding: 8px 14px;
     width: 206px;
     font-family: 'Share Tech Mono', monospace;
@@ -324,7 +302,6 @@ canvas:focus {
     pointer-events: none;
     opacity: 0;
     z-index: 1000;
-    box-shadow: 0 0 15px rgba(255, 0, 85, 0.65), inset 0 0 6px rgba(255, 0, 85, 0.35);
     transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -344,11 +321,10 @@ canvas:focus {
     transform: translateX(-50%) scale(0.85);
     border-width: 6px;
     border-style: solid;
-    border-color: transparent transparent #ff3377 transparent;
+    border-color: transparent transparent #00d9ff transparent;
     pointer-events: none;
     opacity: 0;
     z-index: 1000;
-    filter: drop-shadow(0 0 2px #ff0055);
     transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -492,32 +468,6 @@ canvas:focus {
     animation: fadeIn 200ms ease-out;
 }
 
-.options-popup,
-.ad-spin-popup {
-    background: rgba(12, 12, 32, 0.97);
-    border: 1.5px solid rgba(0, 217, 255, 0.6);
-    border-radius: 8px;
-    padding: 20px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    box-shadow: 0 0 40px rgba(0, 217, 255, 0.2), inset 0 0 20px rgba(0, 0, 0, 0.5);
-    position: relative;
-    transform-origin: center center;
-}
-
-.options-popup {
-    width: calc(85% / var(--ui-scale, 1));
-    max-width: calc(420px / var(--ui-scale, 1));
-    flex-shrink: 0;
-    transform: scale(var(--ui-scale, 1));
-}
-
-.ad-spin-popup {
-    max-width: 420px;
-    transform: scale(var(--options-scale, 1));
-}
-
 .options-popup-title {
     font-family: 'Orbitron', sans-serif;
     font-size: calc(28px + var(--font-adjust));
@@ -534,30 +484,6 @@ canvas:focus {
     font-size: calc(16px + var(--font-adjust));
     color: rgba(0, 217, 255, 0.6);
     letter-spacing: 1px;
-}
-
-.options-popup-close {
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    background: none;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    color: #ffffff;
-    font-size: calc(24px + var(--font-adjust));
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    border-radius: 4px;
-    transition: all 200ms ease;
-}
-
-.options-popup-close:hover {
-    background: rgba(255, 0, 85, 0.2);
-    border-color: #ff0055;
-    color: #ff3366;
 }
 
 .options-group {
@@ -580,38 +506,6 @@ canvas:focus {
     gap: 12px;
 }
 
-.options-slider-row input[type="range"] {
-    flex: 1;
-    -webkit-appearance: none;
-    appearance: none;
-    height: 8px;
-    background: rgba(0, 217, 255, 0.2);
-    border-radius: 3px;
-    outline: none;
-    border: 1px solid rgba(0, 217, 255, 0.3);
-}
-
-.options-slider-row input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 26px;
-    height: 26px;
-    background: #00d9ff;
-    border-radius: 50%;
-    cursor: pointer;
-    box-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
-}
-
-.options-slider-row input[type="range"]::-moz-range-thumb {
-    width: 26px;
-    height: 26px;
-    background: #00d9ff;
-    border-radius: 50%;
-    cursor: pointer;
-    border: none;
-    box-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
-}
-
 .options-slider-value {
     font-family: 'Share Tech Mono', monospace;
     font-size: calc(20px + var(--font-adjust));
@@ -629,25 +523,14 @@ canvas:focus {
 .custom-select-btn {
     width: 100%;
     padding: 9px 18px;
-    background: rgba(0, 217, 255, 0.08);
-    border: 1px solid rgba(0, 217, 255, 0.4);
-    border-radius: 4px;
     color: #ffffff;
     font-family: 'Share Tech Mono', monospace;
     font-size: calc(22px + var(--font-adjust));
-    outline: none;
     cursor: pointer;
     text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    transition: border-color 200ms ease, box-shadow 200ms ease;
-}
-
-.custom-select-btn:hover,
-.custom-select-btn.open {
-    border-color: #00d9ff;
-    box-shadow: 0 0 8px rgba(0, 217, 255, 0.3);
 }
 
 .custom-select-btn .select-arrow {
@@ -668,7 +551,6 @@ canvas:focus {
     width: 100%;
     background: #0c0c1c;
     border: 1px solid rgba(0, 217, 255, 0.5);
-    border-radius: 4px;
     overflow: hidden;
     z-index: 9999;
     display: none;
@@ -707,30 +589,12 @@ canvas:focus {
 .shake-option-btn {
     flex: 1;
     padding: 8px 0;
-    background: rgba(0, 217, 255, 0.08);
-    border: 1px solid rgba(0, 217, 255, 0.4);
-    border-radius: 4px;
     color: #ffffff;
     font-family: 'Share Tech Mono', monospace;
     font-size: 16px;
     cursor: pointer;
-    transition: all 200ms ease;
     text-align: center;
     letter-spacing: 1px;
-}
-
-.shake-option-btn:hover {
-    border-color: #00d9ff;
-    box-shadow: 0 0 8px rgba(0, 217, 255, 0.3);
-    background: rgba(0, 217, 255, 0.15);
-}
-
-.shake-option-btn.selected {
-    background: rgba(0, 217, 255, 0.22);
-    border: 1.5px solid #00d9ff;
-    color: #00d9ff;
-    box-shadow: 0 0 12px rgba(0, 217, 255, 0.4);
-    font-weight: bold;
 }
 
 /* Custom Cyber Checkbox */
@@ -745,7 +609,6 @@ canvas:focus {
     letter-spacing: 2px;
     text-transform: uppercase;
     user-select: none;
-    padding-left: 42px;
     padding-top: 5px;
     padding-bottom: 5px;
     height: auto;
@@ -757,48 +620,6 @@ canvas:focus {
     cursor: pointer;
     height: 0;
     width: 0;
-}
-
-.checkbox-custom {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    left: 0;
-    height: 26px;
-    width: 26px;
-    background: rgba(0, 217, 255, 0.08);
-    border: 1px solid rgba(0, 217, 255, 0.4);
-    border-radius: 5px;
-    transition: all 200ms ease;
-}
-
-.checkbox-container:hover input~.checkbox-custom {
-    border-color: #00d9ff;
-    box-shadow: 0 0 8px rgba(0, 217, 255, 0.3);
-    background: rgba(0, 217, 255, 0.15);
-}
-
-.checkbox-container input:checked~.checkbox-custom {
-    background: rgba(0, 217, 255, 0.22);
-    border: 1.5px solid #00d9ff;
-    box-shadow: 0 0 12px rgba(0, 217, 255, 0.4);
-}
-
-.checkbox-custom::after {
-    content: "";
-    position: absolute;
-    display: none;
-    left: 9px;
-    top: 4px;
-    width: 6px;
-    height: 12px;
-    border: solid #00d9ff;
-    border-width: 0 2.5px 2.5px 0;
-    transform: rotate(45deg);
-}
-
-.checkbox-container input:checked~.checkbox-custom::after {
-    display: block;
 }
 
 .checkbox-label-text {
@@ -1332,7 +1153,7 @@ canvas:focus {
     font-size: calc(56px + var(--font-adjust));
     font-weight: 900;
     color: #ff3366;
-    text-shadow: 0 0 20px rgba(255, 51, 102, 0.6), 0 0 50px rgba(255, 102, 0, 0.4);
+    text-shadow: 0 0 16px rgba(255, 51, 102, 0.45);
     animation: pulse 2.5s ease-in-out infinite;
     text-align: center;
     letter-spacing: 3px;
@@ -1352,12 +1173,9 @@ canvas:focus {
     display: flex;
     flex-direction: column;
     gap: 15px;
-    background: rgba(0, 217, 255, 0.05);
-    border: 1px solid rgba(0, 217, 255, 0.2);
     padding: 25px;
     width: 348px;
     font-family: 'Share Tech Mono', monospace;
-    clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
 }
 
 .stat-row {
@@ -1370,30 +1188,6 @@ canvas:focus {
 .stat-value {
     color: #ffffff;
     font-weight: bold;
-}
-
-.restart-button {
-    width: 320px;
-    height: 80px;
-    background: rgba(0, 217, 255, 0.1);
-    border: 1.5px solid #00d9ff;
-    clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
-    color: #ffffff;
-    font-family: 'Orbitron', sans-serif;
-    font-size: calc(24px + var(--font-adjust));
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 250ms cubic-bezier(0.25, 0.8, 0.25, 1);
-    box-shadow: 0 0 20px rgba(0, 217, 255, 0.25);
-    letter-spacing: 3px;
-    outline: none;
-    padding: 18px;
-}
-
-.restart-button:hover {
-    background: rgba(0, 217, 255, 0.25);
-    box-shadow: 0 0 35px rgba(0, 217, 255, 0.6);
-    transform: scale(1.03);
 }
 
 /* Weapon Ready Glow */
@@ -1530,18 +1324,9 @@ canvas:focus {
     font-weight: 700;
     letter-spacing: 3px;
     color: #00d9ff;
-    background: rgba(0, 217, 255, 0.08);
-    border: 2px solid rgba(0, 217, 255, 0.6);
-    border-radius: 6px;
     padding: 12px 34px;
     cursor: pointer;
     touch-action: manipulation;
-    transition: background 0.15s ease-out, color 0.15s ease-out;
-}
-
-.loading-failure-retry:hover:not(:disabled) {
-    background: rgba(0, 217, 255, 0.2);
-    color: #ffffff;
 }
 
 .loading-failure-retry:disabled {
@@ -1596,57 +1381,6 @@ canvas:focus {
     50% {
         transform: scale(1.04);
     }
-}
-
-/* Custom Reset Progress Button & Confirmation Popup */
-.options-reset-button {
-    width: 100%;
-    height: 38px;
-    background: rgba(255, 30, 80, 0.08);
-    border: 1.2px solid rgba(255, 30, 80, 0.6);
-    border-radius: 4px;
-    color: #ff3e6c;
-    font-family: 'Orbitron', sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 200ms ease;
-    letter-spacing: 2px;
-    outline: none;
-    margin-top: 5px;
-}
-
-.options-reset-button:hover {
-    background: rgba(255, 30, 80, 0.2);
-    border-color: #ff1e50;
-    box-shadow: 0 0 15px rgba(255, 30, 80, 0.45);
-    color: #ffffff;
-}
-
-.options-reset-button:disabled {
-    color: rgba(255, 255, 255, 0.2) !important;
-    background: rgba(100, 100, 100, 0.05) !important;
-    border-color: rgba(255, 255, 255, 0.1) !important;
-    cursor: not-allowed !important;
-    box-shadow: none !important;
-    transform: none !important;
-}
-
-.confirm-cancel-button {
-    width: 100%;
-    height: 38px;
-    background: rgba(0, 217, 255, 0.08);
-    border: 1.2px solid rgba(0, 217, 255, 0.6);
-    border-radius: 4px;
-    color: #00d9ff;
-    font-family: 'Orbitron', sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 200ms ease;
-    letter-spacing: 2px;
-    outline: none;
-    margin-top: 5px;
 }
 
 #weapon-unlock-notification {
@@ -1796,39 +1530,6 @@ canvas:focus {
         height: calc(55px * var(--ui-scale) + 8px);
     }
 
-    /* Scaling Options popup */
-    .options-popup,
-    .ad-spin-popup {
-        padding: 18px 16px;
-        gap: 14px;
-    }
-
-    .options-popup {
-        width: 95%;
-    }
-
-    .options-popup-title {
-        font-size: 22px;
-    }
-
-    .options-label {
-        font-size: 18px;
-    }
-
-    .options-slider-value {
-        font-size: 18px;
-    }
-
-    .custom-select-btn {
-        font-size: 16px;
-        padding: 6px 14px;
-    }
-
-    .custom-select-option {
-        font-size: 16px;
-        padding: 6px 14px;
-    }
-
     .weapon-button.cooldown-alert {
         animation: buttonShakeVertical 0.4s ease-in-out, buttonFlashRed 0.4s ease-in-out;
     }
@@ -1876,28 +1577,6 @@ canvas:focus {
     }
 }
 
-.confirm-cancel-button:hover {
-    background: rgba(0, 217, 255, 0.2);
-    border-color: #00ffff;
-    box-shadow: 0 0 15px rgba(0, 217, 255, 0.45);
-    color: #ffffff;
-}
-
-
-.weapon-spinner-wrapper {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 9px;
-    background: rgba(10, 10, 20, 0.4);
-    border: 1.5px solid rgba(255, 230, 0, 0.15);
-    border-radius: 8px;
-    padding: 13px;
-    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
-    box-sizing: border-box;
-}
-
 .weapon-spinner-row {
     display: flex;
     align-items: center;
@@ -1906,24 +1585,7 @@ canvas:focus {
     width: 100%;
 }
 
-.weapon-spinner-preview {
-    width: 55px;
-    height: 55px;
-    background: #0d0d18;
-    border: 2px solid rgba(255, 255, 255, 0.2);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 33px;
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
-    transition: border-color 0.1s ease, box-shadow 0.1s ease;
-}
-
 .weapon-spinner-canvas {
-    background: #0d0d18;
-    border-radius: 6px;
-    box-shadow: 0 0 25px rgba(0, 0, 0, 0.8);
     display: block;
     cursor: default;
     width: calc(462px * (0.5 + 0.5 * var(--ui-scale)));
@@ -1932,116 +1594,6 @@ canvas:focus {
 
 .weapon-spinner-canvas.clickable {
     cursor: pointer;
-}
-
-.weapon-spinner-stop-btn {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    color: #ffe600;
-    background: rgba(255, 230, 0, 0.08);
-    border: 1.5px solid rgba(255, 230, 0, 0.4);
-    border-radius: 4px;
-    padding: 13px 59px;
-    cursor: pointer;
-    box-shadow: 0 0 10px rgba(255, 230, 0, 0.1);
-    position: relative;
-    overflow: hidden;
-    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s;
-}
-
-.weapon-spinner-stop-btn:not(:disabled) {
-    animation: stopBtnPulse 2.2s infinite ease-in-out;
-}
-
-.weapon-spinner-stop-btn:not(:disabled)::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -200%;
-    width: 120%;
-    height: 100%;
-    background: linear-gradient(90deg,
-            rgba(255, 255, 255, 0) 0%,
-            rgba(255, 255, 255, 0.35) 50%,
-            rgba(255, 255, 255, 0) 100%);
-    transform: skewX(-25deg);
-    animation: stopBtnShimmer 3.5s infinite ease-in-out;
-}
-
-.weapon-spinner-stop-btn:hover:not(:disabled) {
-    background: rgba(255, 230, 0, 0.22);
-    border-color: rgba(255, 230, 0, 0.9);
-    box-shadow: 0 0 25px rgba(255, 230, 0, 0.55), inset 0 0 5px rgba(255, 230, 0, 0.2);
-    transform: scale(1.08);
-    animation: none;
-    /* stop pulse during direct hover to allow clean hover scale */
-}
-
-.weapon-spinner-stop-btn:active:not(:disabled) {
-    transform: scale(0.95);
-}
-
-.weapon-spinner-stop-btn:disabled {
-    color: #666666;
-    background: rgba(50, 50, 50, 0.08);
-    border-color: rgba(100, 100, 100, 0.25);
-    cursor: not-allowed;
-    box-shadow: none;
-}
-
-@keyframes stopBtnPulse {
-
-    0%,
-    100% {
-        transform: scale(1);
-        box-shadow: 0 0 10px rgba(255, 230, 0, 0.15);
-    }
-
-    50% {
-        transform: scale(1.05);
-        box-shadow: 0 0 20px rgba(255, 230, 0, 0.45), inset 0 0 6px rgba(255, 230, 0, 0.15);
-        background: rgba(255, 230, 0, 0.12);
-    }
-}
-
-@keyframes stopBtnShimmer {
-    0% {
-        left: -200%;
-    }
-
-    30%,
-    100% {
-        left: 200%;
-    }
-}
-
-/* Close Button Styling */
-.close-x {
-    position: absolute;
-    top: 5px;
-    right: 8px;
-    font-size: 26px;
-    padding: 12px 18px;
-    color: #ffe600;
-    font-family: 'Orbitron', sans-serif;
-    cursor: pointer;
-    text-shadow: 0 0 5px rgba(255, 230, 0, 0.4);
-    transition: color 0.2s, transform 0.2s, text-shadow 0.2s;
-    user-select: none;
-}
-
-.close-x:hover {
-    color: #ff3e6c !important;
-    text-shadow: 0 0 8px rgba(255, 62, 108, 0.6);
-    transform: scale(1.15);
-}
-
-/* Ad Spin Popup Width Override for Large Spinner */
-#ad-spin-popup-overlay .ad-spin-popup {
-    max-width: 693px;
-    transform: scale(var(--ad-spin-scale, 1));
 }
 
 /* Celebration & Announcement Area Styles */
@@ -2103,38 +1655,6 @@ canvas:focus {
     transition: transform 0.8s cubic-bezier(0.1, 0.8, 0.3, 1), opacity 0.8s ease-out;
 }
 
-/* Grey Cancel Button Styling for Ad Spin Popup */
-.ad-spin-cancel-btn {
-    margin: 0;
-    width: 40%;
-    height: 44px;
-    background: rgba(150, 150, 150, 0.08);
-    border: 1.2px solid rgba(150, 150, 150, 0.4);
-    border-radius: 4px;
-    color: #999999;
-    font-family: 'Orbitron', sans-serif;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 200ms ease;
-    letter-spacing: 2px;
-}
-
-.ad-spin-cancel-btn:hover:not(:disabled) {
-    background: rgba(150, 150, 150, 0.16);
-    border-color: rgba(150, 150, 150, 0.7);
-    color: #ffffff;
-    box-shadow: 0 0 10px rgba(150, 150, 150, 0.25);
-}
-
-.ad-spin-cancel-btn:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    color: #555555;
-    border-color: rgba(100, 100, 100, 0.2);
-    box-shadow: none;
-}
-
 /* Spinner Stop Button Click Feedback Shake */
 .weapon-spinner-wrapper.stop-shake {
     animation: stopImpactShake 0.15s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
@@ -2177,7 +1697,6 @@ canvas:focus {
     align-items: center;
     justify-content: center;
     z-index: 50;
-    border-radius: 8px;
     backdrop-filter: blur(1.5px);
     -webkit-backdrop-filter: blur(1.5px);
 }
@@ -2192,27 +1711,6 @@ canvas:focus {
     text-transform: uppercase;
 }
 
-/* Primed pulse animation for claimed spinner wrapper */
-@keyframes claimedPrimedPulse {
-
-    0%,
-    100% {
-        transform: scale(1) rotate(0deg);
-        box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
-        border-color: rgba(255, 230, 0, 0.15);
-    }
-
-    50% {
-        transform: scale(1.02) rotate(0.1deg);
-        box-shadow: 0 0 25px rgba(255, 230, 0, 0.35), inset 0 0 25px rgba(255, 230, 0, 0.15);
-        border-color: rgba(255, 230, 0, 0.6);
-    }
-}
-
-.weapon-spinner-wrapper.primed-pulse {
-    animation: claimedPrimedPulse 1.2s infinite ease-in-out;
-}
-
 /* New Personal Best Badge */
 .new-best-badge {
     font-family: 'Orbitron', sans-serif;
@@ -2221,11 +1719,8 @@ canvas:focus {
     color: #ffd700;
     background: rgba(255, 215, 0, 0.15);
     border: 1px solid rgba(255, 215, 0, 0.6);
-    border-radius: 3px;
     padding: 2px 6px;
     letter-spacing: 1px;
-    text-shadow: 0 0 6px rgba(255, 215, 0, 0.55);
-    box-shadow: 0 0 10px rgba(255, 215, 0, 0.15);
     animation: goldPulse 1.5s infinite ease-in-out;
 }
 
@@ -2240,44 +1735,6 @@ canvas:focus {
     50% {
         opacity: 1;
         box-shadow: 0 0 16px rgba(255, 215, 0, 0.35);
-    }
-}
-
-/* Shooting Star watch button glow and shine when active */
-.options-reset-button.glow-shine:not(:disabled) {
-    animation: watchBtnGlow 1.8s infinite ease-in-out;
-    position: relative;
-    overflow: hidden;
-}
-
-.options-reset-button.glow-shine:not(:disabled)::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -200%;
-    width: 120%;
-    height: 100%;
-    background: linear-gradient(90deg,
-            rgba(255, 255, 255, 0) 0%,
-            rgba(255, 255, 255, 0.4) 50%,
-            rgba(255, 255, 255, 0) 100%);
-    transform: skewX(-25deg);
-    animation: stopBtnShimmer 3.0s infinite ease-in-out;
-}
-
-@keyframes watchBtnGlow {
-
-    0%,
-    100% {
-        box-shadow: 0 0 10px rgba(255, 230, 0, 0.25);
-        border-color: rgba(255, 230, 0, 0.4);
-        background: rgba(255, 230, 0, 0.08);
-    }
-
-    50% {
-        box-shadow: 0 0 22px rgba(255, 230, 0, 0.65), inset 0 0 8px rgba(255, 230, 0, 0.25);
-        border-color: rgba(255, 230, 0, 0.85);
-        background: rgba(255, 230, 0, 0.16);
     }
 }
 
@@ -2331,15 +1788,10 @@ html.no-glows *::after {
     letter-spacing: calc(1.5px * var(--ui-scale));
     text-transform: uppercase;
     color: #ffffff;
-    text-shadow: 0 0 12px #00d9ff, 0 0 24px rgba(0, 217, 255, 0.6);
-    background: rgba(8, 10, 28, 0.88);
-    border: 1.5px solid rgba(0, 217, 255, 0.75);
-    border-radius: calc(6px * var(--ui-scale));
     padding: calc(8px * var(--ui-scale)) calc(12px * var(--ui-scale));
     text-align: center;
     line-height: 1.4;
     white-space: pre-line;
-    box-shadow: 0 0 18px rgba(0, 217, 255, 0.35), inset 0 0 8px rgba(0, 217, 255, 0.1);
 }
 
 #switch-weapon-tooltip .tooltip-arrow {
@@ -2421,15 +1873,10 @@ html.no-glows *::after {
     letter-spacing: calc(1.5px * var(--ui-scale));
     text-transform: uppercase;
     color: #ffffff;
-    text-shadow: 0 0 12px #ffe600, 0 0 24px rgba(255, 230, 0, 0.6);
-    background: rgba(12, 10, 2, 0.9);
-    border: 1.5px solid rgba(255, 230, 0, 0.85);
-    border-radius: calc(6px * var(--ui-scale));
     padding: calc(8px * var(--ui-scale)) calc(12px * var(--ui-scale));
     text-align: center;
     line-height: 1.4;
     white-space: pre-line;
-    box-shadow: 0 0 18px rgba(255, 230, 0, 0.35), inset 0 0 8px rgba(255, 230, 0, 0.1);
 }
 
 #new-weapon-tooltip .tooltip-arrow {
@@ -2493,12 +1940,6 @@ html.no-glows *::after {
     }
 }
 
-/* Scoped button font size increase for special spin popup */
-#ad-spin-popup-overlay .options-reset-button,
-#ad-spin-popup-overlay .ad-spin-cancel-btn {
-    font-size: 18px;
-}
-
 /* Photo Mode / UI Toggle */
 .ui-hidden-mode {
     display: none !important;
@@ -2511,13 +1952,11 @@ html.no-glows *::after {
     transform: translateX(-50%);
     background: rgba(2, 2, 8, 0.85);
     border: 1.5px solid #00d9ff;
-    box-shadow: 0 0 20px rgba(0, 217, 255, 0.4);
     color: #00d9ff;
     font-family: 'Orbitron', sans-serif;
     font-size: 15px;
     font-weight: 600;
     padding: 12px 24px;
-    border-radius: 8px;
     z-index: 9999999;
     pointer-events: none;
     letter-spacing: 2px;
@@ -2586,18 +2025,13 @@ html.no-glows *::after {
 }
 
 .options-popup.level-select-popup {
-    width: calc(92% / var(--ui-scale, 1));
-    max-width: calc(560px / var(--ui-scale, 1));
+    max-width: calc(560px / var(--popup-scale));
 }
 
 .level-select-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
-}
-
-.planet-btn.locked:hover {
-    z-index: 5;
 }
 
 .custom-planets-title {
@@ -2679,7 +2113,6 @@ html.no-glows *::after {
     height: 38px;
     background: none;
     border: none;
-    color: #ff3e6c;
     font-size: 20px;
     cursor: pointer;
 }
@@ -2688,29 +2121,9 @@ html.no-glows *::after {
     color: #ffffff;
 }
 
-.open-builder-btn {
-    height: 54px;
-    background: rgba(0, 255, 170, 0.1);
-    border: 1.5px solid rgba(0, 255, 170, 0.6);
-    border-radius: 4px;
-    color: #00ffaa;
-    font-family: 'Orbitron', sans-serif;
-    font-size: 21px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.open-builder-btn:hover {
-    background: rgba(0, 255, 170, 0.22);
-}
-
 .popup-on-top {
     z-index: 300;
     background: rgba(2, 2, 8, 0.85);
-}
-
-.danger-popup {
-    border-color: rgba(255, 30, 80, 0.85);
 }
 
 .danger-popup .options-popup-title {
@@ -2730,13 +2143,6 @@ html.no-glows *::after {
 .popup-buttons {
     display: flex;
     gap: 15px;
-}
-
-.popup-buttons button {
-    flex: 1;
-    height: 50px;
-    margin: 0;
-    font-size: 17px;
 }
 
 #planet-name-input {
@@ -2770,8 +2176,6 @@ html.no-glows *::after {
     max-width: 97%;
     padding: calc(14px * var(--ui-scale)) calc(10px * var(--ui-scale));
     align-items: stretch;
-    background: rgba(12, 12, 28, 0.94);
-    border: 1.5px solid rgba(0, 217, 255, 0.7);
     z-index: 100;
 }
 
@@ -2820,6 +2224,7 @@ html.no-glows *::after {
 }
 
 .builder-button {
+    color: #00d9ff;
     position: relative;
     width: calc(56px * var(--ui-scale));
     height: calc(56px * var(--ui-scale));
@@ -2852,7 +2257,6 @@ html.no-glows *::after {
 
 .builder-color {
     background-color: #00d9ff;
-    border-radius: 50%;
     border-color: #ffffff;
     overflow: hidden;
 }
@@ -2872,14 +2276,6 @@ html.no-glows *::after {
     gap: calc(4px * var(--ui-scale));
 }
 
-.builder-sliders input {
-    width: calc(210px * var(--ui-scale));
-    height: calc(24px * var(--ui-scale));
-    margin: 0;
-    accent-color: #00d9ff;
-    cursor: pointer;
-}
-
 .builder-toggles {
     gap: calc(14px * var(--ui-scale));
 }
@@ -2897,75 +2293,14 @@ html.no-glows *::after {
     pointer-events: none;
 }
 
-.builder-toggles i {
-    flex-shrink: 0;
-    width: calc(46px * var(--ui-scale));
-    height: calc(26px * var(--ui-scale));
-    padding: calc(4px * var(--ui-scale));
-    border-radius: calc(13px * var(--ui-scale));
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.builder-toggles i::before {
-    content: '';
-    display: block;
-    width: calc(18px * var(--ui-scale));
-    height: calc(18px * var(--ui-scale));
-    border-radius: 50%;
-    background: #8fa5b0;
-    transition: transform 150ms ease;
-}
-
-.builder-toggles input:checked+i {
-    background: rgba(0, 255, 170, 0.35);
-}
-
-.builder-toggles input:checked+i::before {
-    background: #00ffaa;
-    transform: translateX(calc(20px * var(--ui-scale)));
-}
-
-.builder-toggles input:focus-visible+i {
-    outline: 2px solid #ffffff;
-}
-
 .builder-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-content: center;
 }
 
-.builder-action {
-    height: calc(42px * var(--ui-scale));
-    padding: 0 calc(14px * var(--ui-scale));
-    background: rgba(0, 217, 255, 0.08);
-    border: 1.5px solid rgba(0, 217, 255, 0.6);
-    border-radius: 4px;
-    color: #00d9ff;
-    font-family: 'Orbitron', sans-serif;
-    font-size: calc(16px * var(--ui-scale));
-    font-weight: 700;
-    white-space: nowrap;
-    cursor: pointer;
-}
-
-.builder-action:hover {
-    border-color: #ffffff;
-    color: #ffffff;
-}
-
 .builder-exit {
     grid-column: 1 / -1;
-}
-
-.builder-save-button {
-    background: rgba(0, 255, 170, 0.12);
-    border: 1.5px solid rgba(0, 255, 170, 0.7);
-    border-radius: 4px;
-    color: #00ffaa;
-    font-family: 'Orbitron', sans-serif;
-    font-weight: 700;
-    cursor: pointer;
 }
 
 /* Phones held sideways: use the spare width for bigger buttons */
@@ -3007,10 +2342,6 @@ html.no-glows *::after {
         font-size: calc(32px * var(--ui-scale));
     }
 
-    .builder-color {
-        border-radius: 4px;
-    }
-
     .builder-sliders,
     .builder-toggles,
     .builder-actions {
@@ -3018,11 +2349,6 @@ html.no-glows *::after {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: calc(24px * var(--ui-scale));
-    }
-
-    .builder-sliders input {
-        width: 100%;
-        height: calc(40px * var(--ui-scale));
     }
 
     .builder-toggles label {
@@ -3045,5 +2371,545 @@ html.no-glows *::after {
         font-size: calc(19px * var(--ui-scale));
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+}
+
+/* ── Shared interface look ──
+   Panels and buttons follow the HUD: flat dark fill, thin edge, two cut corners.
+   Set --edge, --fill and --cut to vary them. */
+:root {
+    --popup-scale: var(--ui-scale, 1);
+}
+
+@media (orientation: portrait),
+(max-height: 500px) {
+
+    /* Phones: --ui-scale alone leaves popup text too small to read */
+    :root {
+        --popup-scale: calc(var(--ui-scale, 1) * 1.35);
+    }
+}
+
+.ui-icon {
+    width: 1em;
+    height: 1em;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+}
+
+/* Panels. The frame is drawn behind the content, so lists and hints can still
+   hang over the edge. */
+.options-popup,
+.ad-spin-popup,
+.builder-bar {
+    --edge: linear-gradient(180deg, #00d9ff, rgba(0, 180, 255, 0.5));
+    --cut: 20px;
+    --shape: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    isolation: isolate;
+}
+
+.options-popup::before,
+.ad-spin-popup::before,
+.builder-bar::before,
+.options-popup::after,
+.ad-spin-popup::after,
+.builder-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: var(--edge);
+    clip-path: var(--shape);
+}
+
+.options-popup::after,
+.ad-spin-popup::after,
+.builder-bar::after {
+    inset: 1.5px;
+    z-index: -1;
+    background: #13132b;
+}
+
+.options-popup,
+.ad-spin-popup {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 22px 26px;
+    flex-shrink: 0;
+    transform-origin: center center;
+}
+
+.options-popup {
+    width: calc(92% / var(--popup-scale));
+    max-width: calc(420px / var(--popup-scale));
+    transform: scale(var(--popup-scale));
+}
+
+.ad-spin-popup {
+    --edge: linear-gradient(180deg, #ffe600, rgba(255, 230, 0, 0.45));
+    width: calc(94% / var(--ad-spin-scale, 1));
+    max-width: 693px;
+    transform: scale(var(--ad-spin-scale, 1));
+}
+
+.ad-spin-popup .options-popup-title {
+    padding: 0 40px;
+    color: #ffe600;
+    text-shadow: none;
+}
+
+.danger-popup {
+    --edge: linear-gradient(180deg, #ff3e6c, rgba(255, 62, 108, 0.45));
+}
+
+#star-spinner-container {
+    display: flex;
+    justify-content: center;
+}
+
+/* Dark backing, so the icon shows on any picked color */
+.builder-color .ui-icon {
+    box-sizing: content-box;
+    padding: 0.12em;
+    background: #13132b;
+}
+
+#planet-name-input {
+    border-radius: 0;
+}
+
+/* Same frame as the weapon bar, turned to sit on the bottom edge */
+.builder-bar {
+    --cut: calc(18px * var(--ui-scale));
+    --shape: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+}
+
+/* Buttons and small panels */
+.shake-option-btn,
+.custom-select-btn,
+.options-reset-button,
+.confirm-cancel-button,
+.ad-spin-cancel-btn,
+.ad-spin-watch-btn,
+.weapon-spinner-stop-btn,
+.open-builder-btn,
+.builder-action,
+.builder-save-button,
+.restart-button,
+.victory-stats,
+.loading-failure-retry,
+#switch-weapon-tooltip .tooltip-label,
+#new-weapon-tooltip .tooltip-label {
+    --edge: rgba(0, 217, 255, 0.65);
+    --fill: rgba(0, 217, 255, 0.08);
+    --cut: 10px;
+    border: 1.5px solid var(--edge);
+    border-radius: 0;
+    outline: none;
+    /* The two diagonal edges, which a border alone can't draw */
+    background:
+        linear-gradient(to top left, transparent calc(50% - 1px), var(--edge) calc(50% - 1px)) top left / var(--cut) var(--cut) no-repeat border-box,
+        linear-gradient(to bottom right, transparent calc(50% - 1px), var(--edge) calc(50% - 1px)) bottom right / var(--cut) var(--cut) no-repeat border-box,
+        var(--fill);
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+
+.options-reset-button,
+.confirm-cancel-button,
+.ad-spin-cancel-btn,
+.ad-spin-watch-btn,
+.open-builder-btn,
+.builder-action,
+.builder-save-button,
+.weapon-spinner-stop-btn,
+.restart-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6em;
+    color: #00d9ff;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+}
+
+.options-reset-button,
+.confirm-cancel-button,
+.ad-spin-cancel-btn,
+.ad-spin-watch-btn,
+.builder-save-button {
+    height: 50px;
+    font-size: 17px;
+}
+
+.options-reset-button {
+    --edge: rgba(255, 62, 108, 0.75);
+    --fill: rgba(255, 62, 108, 0.08);
+    width: 100%;
+    color: #ff5a82;
+}
+
+.ad-spin-cancel-btn {
+    --edge: rgba(143, 165, 176, 0.6);
+    --fill: rgba(143, 165, 176, 0.08);
+    color: #b8c8d0;
+}
+
+.ad-spin-watch-btn,
+.weapon-spinner-stop-btn {
+    --edge: rgba(255, 230, 0, 0.75);
+    --fill: rgba(255, 230, 0, 0.1);
+    color: #ffe600;
+}
+
+.weapon-spinner-stop-btn {
+    height: 53px;
+    padding: 0 59px;
+    font-size: 24px;
+}
+
+.weapon-spinner-stop-btn[hidden] {
+    display: none !important;
+}
+
+.open-builder-btn,
+.builder-save-button {
+    --edge: rgba(0, 255, 170, 0.75);
+    --fill: rgba(0, 255, 170, 0.1);
+    color: #00ffaa;
+}
+
+.open-builder-btn {
+    height: 54px;
+    font-size: 21px;
+}
+
+.builder-action {
+    --cut: calc(10px * var(--ui-scale));
+    height: calc(42px * var(--ui-scale));
+    padding: 0 calc(14px * var(--ui-scale));
+    font-size: calc(16px * var(--ui-scale));
+    white-space: nowrap;
+}
+
+.popup-buttons button {
+    flex: 1;
+    padding: 0 14px;
+    white-space: nowrap;
+}
+
+.restart-button {
+    --edge: #00d9ff;
+    --fill: rgba(0, 217, 255, 0.1);
+    --cut: 16px;
+    flex-shrink: 0;
+    min-width: 320px;
+    height: 80px;
+    padding: 0 28px;
+    color: #ffffff;
+    font-size: calc(24px + var(--font-adjust));
+    letter-spacing: 3px;
+}
+
+.restart-button.ad-spin-btn {
+    --cut: 10px;
+    min-width: 0;
+    height: 52px;
+    margin-top: 15px;
+    font-size: 16px;
+    letter-spacing: 2px;
+}
+
+.victory-stats {
+    --edge: rgba(0, 217, 255, 0.45);
+    --fill: rgba(0, 217, 255, 0.05);
+    --cut: 16px;
+}
+
+#switch-weapon-tooltip .tooltip-label {
+    --fill: rgba(8, 10, 28, 0.92);
+}
+
+#new-weapon-tooltip .tooltip-label {
+    --edge: rgba(255, 230, 0, 0.85);
+    --fill: rgba(12, 10, 2, 0.92);
+}
+
+.shake-option-btn.selected {
+    --edge: #00d9ff;
+    --fill: rgba(0, 217, 255, 0.28);
+}
+
+.shake-option-btn:hover,
+.custom-select-btn:hover,
+.custom-select-btn.open,
+.confirm-cancel-button:hover,
+.builder-action:hover,
+.restart-button:hover,
+.loading-failure-retry:hover:not(:disabled),
+.shake-option-btn:focus-visible,
+.custom-select-btn:focus-visible,
+.confirm-cancel-button:focus-visible,
+.builder-action:focus-visible,
+.restart-button:focus-visible {
+    --edge: #00d9ff;
+    --fill: rgba(0, 217, 255, 0.24);
+    color: #ffffff;
+}
+
+.options-reset-button:hover,
+.options-reset-button:focus-visible {
+    --edge: #ff3e6c;
+    --fill: rgba(255, 62, 108, 0.26);
+    color: #ffffff;
+}
+
+.open-builder-btn:hover,
+.builder-save-button:hover,
+.open-builder-btn:focus-visible,
+.builder-save-button:focus-visible {
+    --edge: #00ffaa;
+    --fill: rgba(0, 255, 170, 0.26);
+    color: #ffffff;
+}
+
+.ad-spin-watch-btn:hover:not(:disabled),
+.ad-spin-watch-btn.glow-shine:not(:disabled),
+.weapon-spinner-stop-btn:hover:not(:disabled) {
+    --edge: #ffe600;
+    --fill: rgba(255, 230, 0, 0.24);
+}
+
+.ad-spin-cancel-btn:hover:not(:disabled) {
+    --fill: rgba(143, 165, 176, 0.22);
+    color: #ffffff;
+}
+
+.ad-spin-cancel-btn:disabled,
+.ad-spin-watch-btn:disabled,
+.weapon-spinner-stop-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* The close icon brings its own angled frame */
+.options-popup-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: #00d9ff;
+    font-size: 36px;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.options-popup-close:hover,
+.options-popup-close:focus-visible {
+    color: #ffffff;
+    outline: none;
+}
+
+.custom-planet-delete {
+    color: #8fa5b0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.custom-planet-delete:hover {
+    color: #ff3e6c;
+}
+
+.options-label,
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* Sliders: a thin bar with a slim handle */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 26px;
+    margin: 0;
+    background: linear-gradient(90deg, #00d9ff var(--filled, 0%), rgba(0, 217, 255, 0.2) var(--filled, 0%)) center / 100% 6px no-repeat;
+    border: none;
+    outline: none;
+    cursor: pointer;
+}
+
+.options-slider-row input[type="range"] {
+    flex: 1;
+    min-width: 0;
+}
+
+.builder-sliders input[type="range"] {
+    width: calc(210px * var(--ui-scale));
+    height: calc(24px * var(--ui-scale));
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 22px;
+    background: #ffffff;
+    border: none;
+    border-radius: 0;
+}
+
+input[type="range"]::-moz-range-thumb {
+    width: 10px;
+    height: 22px;
+    background: #ffffff;
+    border: none;
+    border-radius: 0;
+}
+
+.builder-sliders input[type="range"]::-webkit-slider-thumb {
+    width: calc(11px * var(--ui-scale));
+    height: calc(24px * var(--ui-scale));
+}
+
+.builder-sliders input[type="range"]::-moz-range-thumb {
+    width: calc(11px * var(--ui-scale));
+    height: calc(24px * var(--ui-scale));
+}
+
+/* On/off switches. --u is one unit: pixels in popups, scaled in the builder. */
+.ui-switch {
+    --u: 1px;
+    flex-shrink: 0;
+    width: calc(50 * var(--u));
+    height: calc(26 * var(--u));
+    padding: calc(4 * var(--u));
+    background: rgba(143, 165, 176, 0.25);
+    clip-path: polygon(calc(7 * var(--u)) 0, 100% 0, 100% calc(100% - 7 * var(--u)), calc(100% - 7 * var(--u)) 100%, 0 100%, 0 calc(7 * var(--u)));
+}
+
+.builder-toggles .ui-switch {
+    --u: calc(1px * var(--ui-scale));
+}
+
+.ui-switch::before {
+    content: '';
+    display: block;
+    width: calc(19 * var(--u));
+    height: calc(18 * var(--u));
+    background: #8fa5b0;
+    clip-path: polygon(calc(5 * var(--u)) 0, 100% 0, 100% calc(100% - 5 * var(--u)), calc(100% - 5 * var(--u)) 100%, 0 100%, 0 calc(5 * var(--u)));
+    transition: transform 150ms ease;
+}
+
+input:checked+.ui-switch {
+    background: rgba(0, 217, 255, 0.35);
+}
+
+input:checked+.ui-switch::before {
+    background: #00d9ff;
+    transform: translateX(calc(23 * var(--u)));
+}
+
+input:focus-visible+.ui-switch::before {
+    background: #ffffff;
+}
+
+/* Locked planets: grey, so red is left for warnings */
+.planet-btn.locked {
+    position: relative;
+    border-color: rgba(143, 165, 176, 0.35);
+    color: #8fa5b0;
+    cursor: not-allowed;
+}
+
+.planet-btn.locked .planet-btn-icon {
+    font-size: 36px;
+}
+
+.planet-btn.locked:hover {
+    z-index: 5;
+    background: rgba(143, 165, 176, 0.1);
+    border-color: rgba(143, 165, 176, 0.7);
+    box-shadow: none;
+    transform: none;
+}
+
+/* Weapon wheel */
+#victory-spinner-container .weapon-spinner-action-area {
+    min-height: 34px;
+}
+
+.weapon-spinner-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+}
+
+.weapon-spinner-canvas {
+    clip-path: polygon(3.9% 0, 100% 0, 100% 90.9%, 96.1% 100%, 0 100%, 0 9.1%);
+}
+
+.weapon-spinner-preview {
+    width: 58px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #13132b;
+    border: 2px solid rgba(0, 217, 255, 0.4);
+    font-size: 33px;
+}
+
+@media (orientation: portrait) {
+    .options-popup {
+        max-width: calc(560px / var(--popup-scale));
+    }
+
+    .builder-sliders input[type="range"] {
+        width: 100%;
+        height: calc(44px * var(--ui-scale));
+    }
+
+    .planet-btn {
+        font-size: calc(16px + var(--planet-font-adjust));
+    }
+
+    .custom-planets-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .builder-action {
+        height: calc(68px * var(--ui-scale));
+        padding: 0 4px;
+        font-size: calc(19px * var(--ui-scale));
+    }
+}
+
+@media (max-height: 500px) {
+    .custom-planets-list {
+        max-height: 118px;
+    }
+
+    /* The tallest popup has to fit a sideways phone */
+    #options-popup-overlay .options-popup {
+        --popup-scale: calc(var(--ui-scale, 1) * 1.12);
     }
 }

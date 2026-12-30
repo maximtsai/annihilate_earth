@@ -272,6 +272,8 @@ function syncBuilderControls() {
     document.getElementById('builder-size-value').textContent = customPlanetSize + 'km';
     document.getElementById('builder-rotation').value = rotation;
     document.getElementById('builder-rotation-value').textContent = customPlanetRotationSpeed.toFixed(1) + 'x';
+    paintSlider(document.getElementById('builder-size'));
+    paintSlider(document.getElementById('builder-rotation'));
     document.getElementById('builder-core').checked = customPlanetHasCore;
     document.getElementById('builder-circle').checked = builder.enforceCircle;
 }
@@ -392,7 +394,7 @@ function refreshCustomPlanetsList() {
 
         const deleteBtn = document.createElement('button');
         deleteBtn.className = 'custom-planet-delete';
-        deleteBtn.textContent = '✕';
+        deleteBtn.innerHTML = uiIcon('close');
         deleteBtn.title = builder.host.getTranslation('yesDelete');
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();

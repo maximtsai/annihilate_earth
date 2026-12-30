@@ -9,6 +9,8 @@ class WeaponSpinner {
         this.container = container;
         this.onStop = options.onStop || (() => { });
         this.onStart = options.onStart || (() => { });
+        this.onRunning = options.onRunning || (() => { }); // the wheel can now be stopped
+        this.hideStopButton = options.hideStopButton || false; // stopped from another button
         this.isStar = options.isStar || false;
 
         // Locked weapons configuration
@@ -113,6 +115,7 @@ class WeaponSpinner {
         this.stopButton = document.createElement('button');
         this.stopButton.className = 'weapon-spinner-stop-btn';
         this.stopButton.textContent = (translations[currentLanguage] || translations['en']).stop || 'STOP';
+        this.stopButton.hidden = this.hideStopButton;
         this.actionArea.appendChild(this.stopButton);
 
         this.announcement = document.createElement('div');
@@ -165,12 +168,10 @@ class WeaponSpinner {
             if (this.leftPreview) {
                 this.leftPreview.textContent = currentMeta.icon;
                 this.leftPreview.style.borderColor = currentMeta.color;
-                this.leftPreview.style.boxShadow = `0 0 15px ${currentMeta.color}`;
             }
             if (this.rightPreview) {
                 this.rightPreview.textContent = currentMeta.icon;
                 this.rightPreview.style.borderColor = currentMeta.color;
-                this.rightPreview.style.boxShadow = `0 0 15px ${currentMeta.color}`;
             }
         }
     }
@@ -348,6 +349,7 @@ class WeaponSpinner {
                 this.stopButton.disabled = false;
                 this.stopButton.classList.remove('disabled');
                 this.setClickable(true);
+                this.onRunning();
             }
         } else if (this.isStopping) {
             // Decelerate if stopping
@@ -505,21 +507,16 @@ class WeaponSpinner {
         ctx.clearRect(0, 0, w, h);
 
         if (this.lockedWeapons.length === 0) {
-            // Greyed out state: ALL WEAPONS UNLOCKED!
-            ctx.fillStyle = 'rgba(20, 20, 25, 0.9)';
+            // ALL WEAPONS UNLOCKED!
+            ctx.fillStyle = 'rgba(12, 12, 32, 0.9)';
             ctx.fillRect(0, 0, w, h);
+            this.drawFrame();
 
             ctx.save();
-            ctx.shadowBlur = 15;
-            ctx.shadowColor = '#00ffff';
-            ctx.strokeStyle = '#00ffff';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(5, 5, w - 10, h - 10);
-
             const t_all = translations[currentLanguage] || translations['en'];
             const allWepLines = (t_all.allWeaponsUnlocked || 'ALL WEAPONS\nUNLOCKED!').split('\n');
             ctx.font = 'bold 26px Orbitron, sans-serif';
-            ctx.fillStyle = '#00ffff';
+            ctx.fillStyle = '#00d9ff';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(allWepLines[0], w / 2, h / 2 - 16);
@@ -553,12 +550,24 @@ class WeaponSpinner {
             ctx.moveTo(centerX, centerY);
             ctx.arc(centerX, centerY, radius, startAng, endAng);
             ctx.closePath();
+            ctx.fillStyle = '#12142c';
+            ctx.fill();
+            const isLit = this.winningSectorIdx === -1 ? i === activeIdx : i === this.winningSectorIdx;
+            ctx.globalAlpha = isLit ? 0.42 : 0.1;
             ctx.fillStyle = meta.color;
             ctx.fill();
+            ctx.globalAlpha = 1;
 
             // Draw Divider Lines
-            ctx.strokeStyle = '#111116';
-            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(0, 217, 255, 0.4)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Colored edge along the rim
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius - 4, startAng + 0.006, endAng - 0.006);
+            ctx.strokeStyle = meta.color;
+            ctx.lineWidth = isLit ? 8 : 4;
             ctx.stroke();
 
             // Calculate segment scales (grow active segment slightly, bounce winning segment when stopped)
@@ -597,36 +606,12 @@ class WeaponSpinner {
             ctx.restore();
         }
 
-        // Draw Outer Black Rim
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-        ctx.strokeStyle = '#111116';
-        ctx.lineWidth = 14;
-        ctx.stroke();
-
-        // Draw Divider Pins (black circular dots on outer rim)
-        ctx.fillStyle = '#000000';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        for (let i = 0; i < numSectors; i++) {
-            const pinAng = this.rotation + i * anglePerSector;
-            const px = centerX + Math.cos(pinAng) * (radius - 4);
-            const py = centerY + Math.sin(pinAng) * (radius - 4);
-
-            ctx.beginPath();
-            ctx.arc(px, py, 4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-        }
-
-        // Draw Top Center Red Pointer/Arrow pointing down (scaled up by 50% with elastic wobble)
+        // Draw pointer at the top center (wobbles as the dividers pass)
         ctx.save();
         ctx.translate(w / 2, 0);
         ctx.rotate(this.pointerWobble);
-        ctx.shadowBlur = 12;
-        ctx.shadowColor = 'rgba(255, 0, 0, 0.7)';
-        ctx.fillStyle = '#ff1e50'; // Vibrant red
-        ctx.strokeStyle = '#111116';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0c0c20';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(-12, 0);
@@ -663,6 +648,25 @@ class WeaponSpinner {
             ctx.fillRect(0, 0, w, h);
             ctx.restore();
         }
+
+        this.drawFrame();
+    }
+
+    // Thin outline that follows the canvas's cut corners (see style.css)
+    drawFrame() {
+        const { ctx } = this;
+        const w = this.canvas.width - 1, h = this.canvas.height - 1, cut = 18;
+        ctx.beginPath();
+        ctx.moveTo(cut, 1);
+        ctx.lineTo(w, 1);
+        ctx.lineTo(w, h - cut);
+        ctx.lineTo(w - cut, h);
+        ctx.lineTo(1, h);
+        ctx.lineTo(1, cut);
+        ctx.closePath();
+        ctx.strokeStyle = 'rgba(0, 217, 255, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
     }
 
     destroy() {
